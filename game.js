@@ -390,7 +390,7 @@ function makeWorld() {
   const dashGeo=new THREE.BoxGeometry(.12,.018,5.6);
   const dashes=new THREE.InstancedMesh(dashGeo,lineMat,66);
   const dummy=new THREE.Object3D(); let dashIndex=0;
-  for(const x of [-3.35,3.35]) for(let z=70;z>-420;z-=15) {
+  for(const x of [-3.35,3.35]) for(let z=-5;z>-495;z-=15) {
     world.dashPositions.push({x,z});
     dummy.position.set(x,-.085,z); dummy.updateMatrix(); dashes.setMatrixAt(dashIndex++,dummy.matrix);
   }
@@ -549,7 +549,7 @@ function update(dt) {
   bike.rotation.y=state.heading;
   const whipRoll=state.airborne&&state.trickName==='WHIP'&&state.trickTimer>0?Math.sin((1.25-state.trickTimer)/1.25*Math.PI)*.72:0;
   bike.rotation.z=state.lean+whipRoll; bike.rotation.x=state.airborne?state.trickSpin:THREE.MathUtils.damp(bike.rotation.x,0,8,dt);
-  chassis.rotation.y=THREE.MathUtils.damp(chassis.rotation.y,state.airborne&&state.trickName==='WHIP'&&state.trickTimer>0?.28:0,7,dt);
+  chassis.rotation.y=THREE.MathUtils.damp(chassis.rotation.y,state.airborne&&state.trickName==='WHIP'&&state.trickTimer>0 ? .28 : 0,7,dt);
   // Update oncoming traffic and the pursuing police interceptor in world space.
   for(const car of world.traffic) {
     car.position.z+=car.userData.speed*dt;
@@ -718,7 +718,7 @@ function animate() {
   }
   const mirrorNode=document.querySelector('.rear-mirror'); if(mirrorNode) mirrorNode.style.display=state.started?'block':'none';
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
-  if(state.started && (!compact || frameCounter%6===0)) {
+  if(state.started && frameCounter%(compact ? 6 : 3)===0) {
     const w=innerWidth,h=innerHeight,mw=Math.min(compact ? 154 : 236,w*(compact ? .27 : .30)),mh=mw*.39,top=compact ? 72 : 92,x=w-mw-18,y=h-top-mh;
     renderer.autoClear=false; renderer.clearDepth(); renderer.setScissorTest(true);
     renderer.setViewport(x,y,mw,mh); renderer.setScissor(x,y,mw,mh); renderer.render(scene,rearCamera);
