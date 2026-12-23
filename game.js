@@ -385,7 +385,7 @@ function makeBuilding(x,z,width,height,depth,index) {
   const uv=geometry.attributes.uv;
   for(let face=0;face<6;face++) if(face!==4&&face!==5) for(let v=0;v<4;v++) uv.setXY(face*4+v,.985,.985);
   uv.needsUpdate=true;
-  const mesh=add(geometry,material,scene,x,height/2,z);
+  const mesh=add(geometry,material,scene,x,height/2-.17,z);
   world.buildings.push(mesh);
 }
 function makeWorld() {
@@ -403,7 +403,7 @@ function makeWorld() {
   // Broad avenue, sidewalks, curbs and broken lane markings.
   for(const x of [-11.2,11.2]) {
     const walk=add(new THREE.PlaneGeometry(4.2,520),sidewalk,scene,x,-.07,-150); walk.rotation.x=-Math.PI/2; world.sidewalks.push(walk);
-    world.sidewalks.push(box(scene,.28,.22,520,concrete,x<0?-9.05:9.05,.02,-150));
+    world.sidewalks.push(box(scene,.28,.22,520,concrete,x<0?-9.05:9.05,-.06,-150));
   }
   const lineMat=mat(0xd8d4bf,.85);
   const dashGeo=new THREE.BoxGeometry(.12,.018,5.6);
@@ -411,21 +411,21 @@ function makeWorld() {
   const dummy=new THREE.Object3D(); let dashIndex=0;
   for(const x of [-3.35,3.35]) for(let z=-5;z>-495;z-=15) {
     world.dashPositions.push({x,z});
-    dummy.position.set(x,-.085,z); dummy.updateMatrix(); dashes.setMatrixAt(dashIndex++,dummy.matrix);
+    dummy.position.set(x,-.095,z); dummy.updateMatrix(); dashes.setMatrixAt(dashIndex++,dummy.matrix);
   }
   dashes.count=dashIndex; dashes.instanceMatrix.needsUpdate=true;
   scene.add(dashes); world.laneDashes=dashes;
-  const centerLine=add(new THREE.BoxGeometry(.045,.02,520),mat(0x8d8a70,.9),scene,0,-.085,-150);
+  const centerLine=add(new THREE.BoxGeometry(.045,.02,520),mat(0x8d8a70,.9),scene,0,-.095,-150);
   world.sidewalks.push(centerLine);
   // Two signalised cross streets make the route read as a city, not a closed test road.
   for(const z of [-130,-300]) {
     const junction=new THREE.Group(); junction.position.z=z; scene.add(junction);
     const crossRoad=add(new THREE.PlaneGeometry(58,9),asphalt,junction,0,-.102,0); crossRoad.rotation.x=-Math.PI/2;
     const zebra=new THREE.InstancedMesh(new THREE.BoxGeometry(18,.02,.34),lineMat,12);
-    for(let i=0;i<12;i++){dummy.position.set(0,-.078,-2.2+i*.4);dummy.updateMatrix();zebra.setMatrixAt(i,dummy.matrix);}
+    for(let i=0;i<12;i++){dummy.position.set(0,-.095,-2.2+i*.4);dummy.updateMatrix();zebra.setMatrixAt(i,dummy.matrix);}
     zebra.instanceMatrix.needsUpdate=true; junction.add(zebra);
     for(const side of [-1,1]) {
-      const signal=new THREE.Group(); junction.add(signal); signal.position.set(side*10.7,0,side*2.4);
+      const signal=new THREE.Group(); junction.add(signal); signal.position.set(side*10.7,-.07,side*2.4);
       rod(signal,[0,0,0],[0,4.6,0],.075,mat(0x414846,.7));
       box(signal,.42,.92,.28,mat(0x242b29,.65),0,4.15,0);
       for(let i=0;i<3;i++){
@@ -442,7 +442,7 @@ function makeWorld() {
       const width=9+((i*7+side*3)%5)*1.8, height=13+((i*11+side*7)%8)*2.4, depth=11+((i*5)%5)*1.9;
       makeBuilding(side*(14+width/2),z,width,height,depth,i+(side>0?3:0));
       if(i%4===0) {
-        const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,0,z-4);
+        const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,-.07,z-4);
         rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
         rod(pole,[0,5.3,0],[-side*.9,5.3,0],.06,mat(0x444b49,.65));
         const lamp=add(new THREE.SphereGeometry(.19,10,8),mat(0xe6d6a5,.3),pole,-side*.9,5.22,0);
@@ -703,7 +703,7 @@ function update(dt) {
   for(let i=0;i<world.dashPositions.length;i++){
     const dash=world.dashPositions[i];
     if(dash.z-bike.position.z>12){
-      dash.z-=495; dummyForDash.position.set(dash.x,-.085,dash.z); dummyForDash.updateMatrix();
+      dash.z-=495; dummyForDash.position.set(dash.x,-.095,dash.z); dummyForDash.updateMatrix();
       world.laneDashes.setMatrixAt(i,dummyForDash.matrix); dashChanged=true;
     }
   }
