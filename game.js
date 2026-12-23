@@ -467,7 +467,7 @@ function makeWorld() {
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
     const x=(i-11)*15, h=22+(i*17%7)*4;
-    const b=box(scene,10,h,12,mat(i%2?0x899394:0x9b9f98,1),x,h/2,-285-(i%3)*12);
+    const b=box(scene,10,h,12,mat(i%2?0x899394:0x9b9f98,1),x,h/2-.17,-285-(i%3)*12);
   }
 }
 function initAudio() {
