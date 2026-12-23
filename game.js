@@ -5,8 +5,8 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], ground:null, road:null, marks:[] };
-const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, sound:false };
+const world = { trees:[], rocks:[], ramps:[], ground:null, road:null, marks:[] };
+const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
@@ -142,13 +142,18 @@ function makeBike() {
   // Engine block, cooling fins, clutch cover, exhaust and chain.
   const engine=add(new THREE.CylinderGeometry(.235,.255,.34,20),M.metal,chassis,0,.72,.09); engine.rotation.z=Math.PI/2;
   add(new THREE.CylinderGeometry(.16,.16,.035,20),M.chrome,chassis,.19,.72,.09).rotation.z=Math.PI/2;
-  for(let i=0;i<6;i++) box(chassis,.37,.018,.035,M.black,0,.57+i*.055,.07);
+  for(let i=0;i<9;i++) box(chassis,.37,.014,.035,M.black,0,.54+i*.043,.07);
+  const clutch=add(new THREE.CylinderGeometry(.145,.145,.045,24),M.chrome,chassis,-.205,.72,.09); clutch.rotation.z=Math.PI/2;
+  const clutchCap=add(new THREE.CylinderGeometry(.09,.09,.052,20),M.black,chassis,-.235,.72,.09); clutchCap.rotation.z=Math.PI/2;
+  for(let i=0;i<8;i++){ const fin=box(chassis,.26,.012,.045,M.chrome,0,.66+i*.022,.23); fin.rotation.x=-.12; }
   rod(chassis,[.12,.58,.15],[.28,.48,.53],.035,M.metal);
   // Front fork and rear swingarm.
   frontFork=new THREE.Group(); chassis.add(frontFork);
   rod(frontFork,[-.16,.42,-.72],[-.16,1.31,-.55],.047,M.chrome);
   rod(frontFork,[.16,.42,-.72],[.16,1.31,-.55],.047,M.chrome);
   box(frontFork,.47,.12,.25,M.red,0,1.28,-.56);
+  box(frontFork,.34,.055,.16,M.metal,0,1.37,-.55);
+  for(const side of [-1,1]) { const guard=box(frontFork,.105,.64,.12,M.white,side*.16,.78,-.67); guard.rotation.x=-.16; }
   rearSwing=new THREE.Group(); chassis.add(rearSwing);
   rod(rearSwing,[0,.76,.20],[0,.42,.72],.045,M.metal);
   rod(rearSwing,[-.13,.75,.18],[.13,.75,.18],.025,M.black);
@@ -206,6 +211,25 @@ function makeTerrainGeometry(width,depth,segmentsX,segmentsZ) {
   }
   geometry.computeVertexNormals(); return geometry;
 }
+
+function makeRamp(z,x=0) {
+  // A compact packed-earth kicker: a real wedge mesh, not a floating box.
+  const w=2.55, length=7.2, h=.78;
+  const vertices=[
+    -w,0,length/2,  w,0,length/2,
+    -w,h,-length/2, w,h,-length/2,
+    -w,0,-length/2, w,0,-length/2
+  ];
+  const indices=[0,2,1,1,2,3,0,4,2,1,3,5,0,1,5,0,5,4,2,4,5,2,5,3];
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const material=mat(0x806345,1);
+  const mesh=add(geometry,material,scene,x,-.08,z);
+  mesh.castShadow=true; mesh.receiveShadow=true;
+  world.ramps.push({mesh,z,x,triggered:false});
+}
+
 function makeWorld() {
   scene.background=new THREE.Color(0x9eae91); scene.fog=new THREE.Fog(0x9eae91,35,145);
   scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,1.65));
@@ -215,6 +239,8 @@ function makeWorld() {
   const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#725a40',9500,29,true),roughness:1});
   world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
   world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
+  // Five spaced kickers give the free-ride route a readable rhythm and real airtime.
+  [-34,-82,-132,-188,-246].forEach((z,i)=>makeRamp(z,(i%2===0?-.45:.45)));
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
   for(let i=0;i<70;i++) {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
@@ -240,8 +266,8 @@ function initAudio() {
 function updateAudio() {
   if(!audioContext||!engineOsc) return;
   const now=audioContext.currentTime, active=state.started&&!state.paused&&state.sound;
-  engineOsc.frequency.setTargetAtTime(42+state.speed*3.8,now,.08);
-  engineGain.gain.setTargetAtTime(active ? 0.035 : 0,now,.12);
+  engineOsc.frequency.setTargetAtTime(32+state.rpm/60*2.25,now,.055);
+  engineGain.gain.setTargetAtTime(active ? 0.022+state.rpm/110000 : 0,now,.09);
 }
 function bind() {
   addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
@@ -267,33 +293,80 @@ function update(dt) {
   const gas=keys.w||keys.arrowup||touch.gas, stop=keys.s||keys.arrowdown||touch.brake;
   const left=keys.a||keys.arrowleft||touch.left, right=keys.d||keys.arrowright||touch.right;
   const steer=(right?1:0)-(left?1:0);
-  const acceleration=gas?10.5:0, drag=gas?0:1.35, braking=stop?25:0;
-  state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,35);
-  const steerStrength=.34+state.speed*.022;
+  const kmh=state.speed*3.6;
+  // Close-ratio automatic gearbox with engine braking and a believable enduro speed ceiling.
+  const limits=[0,18,34,51,69,88];
+  let nextGear=1;
+  for(let i=1;i<limits.length;i++) if(kmh>limits[i]) nextGear=Math.min(i+1,5);
+  state.gear=nextGear;
+  const gearTop=[0,18,34,51,69,96][state.gear];
+  const load=THREE.MathUtils.clamp(1-kmh/Math.max(gearTop,1),.12,1);
+  const acceleration=gas?8.6*load:0;
+  const drag=gas?.62:1.05;
+  const braking=stop?23:0;
+  state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,29.5);
+  const rpmTarget=gas?Math.min(10800,1850+(state.speed/Math.max(gearTop/3.6,1))*7600):Math.max(1650,1850+state.speed*42);
+  state.rpm=THREE.MathUtils.damp(state.rpm,rpmTarget,gas?5.5:3.2,dt);
+  const steerStrength=.30+state.speed*.019;
   state.heading+=steer*steerStrength*dt;
-  state.lean=THREE.MathUtils.damp(state.lean,-steer*(.22+state.speed*.006),5.5,dt);
+  state.lean=THREE.MathUtils.damp(state.lean,-steer*(.20+state.speed*.0065),5.2,dt);
   state.distance+=state.speed*dt/1000;
-  bike.rotation.y=state.heading; bike.rotation.z=state.lean;
+  bike.rotation.y=state.heading;
+  bike.rotation.z=state.lean;
   bike.position.x+=Math.sin(state.heading)*state.speed*dt*.52;
   bike.position.z-=Math.cos(state.heading)*state.speed*dt;
   bike.position.x=THREE.MathUtils.clamp(bike.position.x,-17,17);
-  const bump=Math.sin(state.distance*42)*.018+Math.sin(state.distance*13)*.025+Math.sin(state.distance*4.2)*.035;
-  state.suspension=THREE.MathUtils.damp(state.suspension,bump+(braking?-.035:0),10,dt);
-  chassis.position.y=state.suspension;
-  frontFork.position.y=state.suspension*.45;
-  frontWheel.position.y=state.suspension*.45; rearWheel.position.y=state.suspension*.15;
-  // The bike travels toward -Z; positive X axle rotation rolls the tyre in that direction.
+
+  // Hit the face of each dirt kicker once per pass; speed determines the launch arc.
+  for(const ramp of world.ramps) {
+    const relativeZ=ramp.z-bike.position.z;
+    if(!ramp.triggered && relativeZ<-.9 && relativeZ>-3.9 &&
+       Math.abs(bike.position.x-ramp.x)<2.05 && state.speed>7.5) {
+      ramp.triggered=true;
+      state.verticalVelocity=Math.max(state.verticalVelocity,Math.min(8.2,state.speed*.30));
+      state.airborne=true;
+    }
+    if(relativeZ>18) ramp.triggered=false;
+    if(relativeZ>28) ramp.z-=288;
+    ramp.mesh.position.z=ramp.z;
+  }
+
+  // Independent sprung chassis with gravity, rebound and terrain chatter.
+  const bump=Math.sin(state.distance*42)*.014+Math.sin(state.distance*13)*.022+Math.sin(state.distance*4.2)*.028;
+  if(state.airborne || bike.position.y>0) {
+    state.verticalVelocity-=18.5*dt;
+    bike.position.y+=state.verticalVelocity*dt;
+    if(bike.position.y<=0) {
+      bike.position.y=0; state.verticalVelocity=0; state.airborne=false;
+      state.suspension=THREE.MathUtils.clamp(-.085+state.speed*.001,.0,.035);
+    }
+  } else {
+    state.suspension=THREE.MathUtils.damp(state.suspension,bump+(stop?-.025:0),13,dt);
+  }
+  const suspensionTravel=state.airborne?0:state.suspension;
+  chassis.position.y=suspensionTravel;
+  chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,state.airborne?-.10:(gas?-.025:0),4.5,dt);
+  frontFork.position.y=suspensionTravel*.55;
+  frontWheel.position.y=.405+suspensionTravel*.55;
+  rearWheel.position.y=.405+suspensionTravel*.22;
   const wheelSpin=state.speed*dt/.47;
   frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
+
   $('speed').textContent=Math.round(state.speed*3.6);
   $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
-  // Move the terrain with the rider and recycle props to keep free riding endless.
+  const gearNode=$('gear'); if(gearNode) gearNode.textContent=state.gear;
+  const rpmNode=$('rpm'); if(rpmNode) rpmNode.textContent=Math.round(state.rpm/100)*100;
+  const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
+  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.airborne?'AIRBORNE':'GROUND';
+
   world.ground.position.z=bike.position.z-110; world.road.position.z=bike.position.z-110;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
-  const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+state.speed*.014,bike.position.z+7.4);
-  camera.position.lerp(desired,1-Math.exp(-3.2*dt));
-  camera.lookAt(bike.position.x,1.18,bike.position.z-3.8);
+  const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
+  const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
+  camera.position.lerp(desired,1-Math.exp(-3.5*dt));
+  camera.fov=THREE.MathUtils.damp(camera.fov,62+speedBlend*5,2.4,dt); camera.updateProjectionMatrix();
+  camera.lookAt(bike.position.x,1.18+bike.position.y,bike.position.z-3.8);
   updateAudio();
 }
 function animate() {
