@@ -276,9 +276,10 @@ function makeRamp(z,x=0) {
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices); geometry.computeVertexNormals();
-  const material=mat(0x806345,1);
+  const material=mat(0x555b59,.96);
   const mesh=add(geometry,material,scene,x,-.08,z);
-  mesh.castShadow=true; mesh.receiveShadow=true;
+  mesh.castShadow=false; mesh.receiveShadow=false;
+  const stripe=box(scene,w*.82,.025,.22,mat(0xd2c6a4,.85),x,.02,z+length*.18);
   world.ramps.push({mesh,z,x,triggered:false});
 }
 
@@ -407,7 +408,7 @@ function makeWorld() {
         rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
         rod(pole,[0,5.3,0],[-side*.9,5.3,0],.06,mat(0x444b49,.65));
         const lamp=add(new THREE.SphereGeometry(.19,10,8),mat(0xe6d6a5,.3),pole,-side*.9,5.22,0);
-        lamp.material.emissive=new THREE.Color(0x5b4822); world.streetlights.push(pole);
+        lamp.material.emissive=new THREE.Color(0x5b4822); world.streetlights.push(pole); world.obstacles.push({object:pole,radius:.28,type:'streetlight'});
       }
     }
   }
@@ -423,6 +424,7 @@ function makeWorld() {
     world.traffic.push(car);
     world.obstacles.push({object:car,radius:1.55,type:'traffic'});
   }
+  for(const [z,x] of [[-55,-1.5],[-155,1.5],[-255,0],[-355,-1.5]]) makeRamp(z,x);
   const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,0,15); world.police=police;
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
@@ -476,6 +478,7 @@ function bind() {
     };
   }
   $('installHelpClose').onclick=()=>installHelp.classList.add('hidden');
+  $('repairBtn')?.addEventListener('click',repairBike);
   $('fullscreenBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
   const soundButton=$('soundBtn'); if(soundButton) soundButton.onclick=()=>{state.sound=!state.sound;initAudio();audioContext?.resume();soundButton.classList.toggle('active',state.sound);updateAudio();};
   addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='escape'&&state.started)togglePause();keys[k]=true;});
@@ -493,6 +496,12 @@ function togglePause() {
   if(!state.started) return;
   state.paused=!state.paused; $('pause').classList.toggle('hidden',!state.paused);
   $('pauseBtn').classList.toggle('hidden',state.paused); if(!state.paused) clock.getDelta(); updateAudio();
+}
+function repairBike() {
+  if(!state.wrecked) return;
+  bike.position.set(0,0,0); state.heading=0; state.health=100; state.wrecked=false;
+  state.verticalVelocity=0; state.airborne=false; state.crashPose=0; state.trickSpin=0;
+  state.collisionLock=1.2; state.speed=0;
 }
 function update(dt) {
   state.collisionLock=Math.max(0,state.collisionLock-dt); state.trickTimer=Math.max(0,state.trickTimer-dt);
@@ -609,7 +618,7 @@ function update(dt) {
   if(state.trickTimer>0&&state.airborne&&state.trickName==='SUPERMAN')chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,-.48,7,dt);
   if(state.trickTimer>0&&state.airborne&&state.trickName==='BACKFLIP')state.trickSpin=Math.min(Math.PI*2,state.trickSpin+dt*Math.PI*2/0.82);
   if(!state.airborne&&state.trickTimer<=0){state.trickName='';state.trickSpin=0;state.crashPose=0;}
-  if(state.wrecked){state.speed=0;if(keys.r){bike.position.set(0,0,0);state.heading=0;state.health=100;state.wrecked=false;state.verticalVelocity=0;state.airborne=false;state.crashPose=0;state.collisionLock=1.2;keys.r=false;}}
+  if(state.wrecked){state.speed=0;if(keys.r){repairBike();keys.r=false;}}
   // Independent sprung chassis with gravity, rebound and terrain chatter.
   const bump=Math.sin(state.distance*42)*.014+Math.sin(state.distance*13)*.022+Math.sin(state.distance*4.2)*.028;
   if(state.airborne || bike.position.y>0) {
@@ -632,12 +641,16 @@ function update(dt) {
   const wheelSpin=state.speed*dt/.47;
   frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
 
-  $('speed').textContent=Math.round(state.speed*3.6);
-  $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
-  const gearNode=$('gear'); if(gearNode) gearNode.textContent=state.gear;
-  const rpmNode=$('rpm'); if(rpmNode) rpmNode.textContent=Math.round(state.rpm/100)*100;
-  const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
-  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'ГОРОД · ТРАФИК · ПОЛИЦИЯ';
+  hudAccumulator+=dt;
+  if(hudAccumulator>=.1){hudAccumulator%=.1;
+    $('speed').textContent=Math.round(state.speed*3.6);
+    $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
+    const gearNode=$('gear'); if(gearNode) gearNode.textContent=state.gear;
+    const rpmNode=$('rpm'); if(rpmNode) rpmNode.textContent=Math.round(state.rpm/100)*100;
+    const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
+    const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'ГОРОД · ТРАФИК · ПОЛИЦИЯ';
+  const repairButton=$('repairBtn'); if(repairButton) repairButton.hidden=!state.wrecked;
+  }
 
   world.ground.position.z=bike.position.z-150; world.road.position.z=bike.position.z-150;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
@@ -655,7 +668,7 @@ function update(dt) {
   rearCamera.lookAt(bike.position.x,1.05+bike.position.y,bike.position.z+30);
   updateAudio();
 }
-let frameCounter=0, qualitySampleTime=0, qualityFrames=0;
+let frameCounter=0, qualitySampleTime=0, qualityFrames=0, hudAccumulator=0;
 function animate() {
   requestAnimationFrame(animate); const rawDelta=clock.getDelta(), dt=Math.min(rawDelta,.04);
   if(state.started&&!state.paused) update(dt);

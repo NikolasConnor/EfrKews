@@ -1,4 +1,4 @@
-const CACHE='efrkews-moto-v15';
+const CACHE='efrkews-moto-v16';
 const CORE=['./','./index.html','./style.css','./game.js','./manifest.webmanifest','./assets/icon.svg'];
 
 self.addEventListener('install',event=>{

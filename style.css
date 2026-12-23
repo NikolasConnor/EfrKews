@@ -51,3 +51,6 @@
 .rear-mirror{contain:layout paint;overflow:hidden}
 @media(max-width:900px){.rear-mirror{width:min(27vw,154px)}}
 .mobile-controls button{touch-action:none;-webkit-tap-highlight-color:transparent}
+
+.ride button.repair{height:38px;min-width:62px;background:#8d392a;border-color:#c65b43;color:#fff0e8}
+.ride button.repair[hidden]{display:none!important}
