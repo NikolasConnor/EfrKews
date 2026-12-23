@@ -5,7 +5,7 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], obstacles:[], ramps:[], ground:null, road:null, grass:null, marks:[] };
+const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -268,57 +268,102 @@ function makeRamp(z,x=0) {
   world.ramps.push({mesh,z,x,triggered:false});
 }
 
+function makeCar(color=0x9ca5a5, police=false) {
+  const car=new THREE.Group();
+  const bodyMat=mat(color,.42,.18), dark=mat(0x202522,.78), glass=mat(0x263b42,.22,.12);
+  const rubber=mat(0x151816,.95), chrome=mat(0x929b99,.28,.7);
+  const body=add(new THREE.BoxGeometry(1.82,.62,3.55),bodyMat,car,0,.72,0); body.castShadow=true;
+  const cabin=add(new THREE.BoxGeometry(1.52,.68,1.72),bodyMat,car,0,1.31,-.12); cabin.castShadow=true;
+  box(car,1.42,.49,1.58,glass,0,1.34,-.13);
+  box(car,1.46,.11,.08,bodyMat,0,1.05,-.97);
+  box(car,1.48,.10,.08,bodyMat,0,1.05,.75);
+  for(const x of [-.94,.94]) for(const z of [-1.12,1.12]) {
+    const wheel=add(new THREE.CylinderGeometry(.34,.34,.19,20),rubber,car,x,.39,z); wheel.rotation.z=Math.PI/2;
+    const hub=add(new THREE.CylinderGeometry(.17,.17,.205,16),chrome,car,x,.39,z); hub.rotation.z=Math.PI/2;
+  }
+  for(const x of [-.63,.63]) {
+    box(car,.25,.16,.045,mat(0xe9e5d6,.32),x,.78,-1.79);
+    box(car,.25,.15,.045,mat(0xb72d25,.3),x,.77,1.79);
+  }
+  if(police) {
+    box(car,.82,.13,.28,mat(0x181d1e,.25,.2),0,1.72,-.12);
+    car.userData.redLight=add(new THREE.BoxGeometry(.32,.14,.18),mat(0xe3342d,.22,.2),car,-.23,1.82,-.12);
+    car.userData.blueLight=add(new THREE.BoxGeometry(.32,.14,.18),mat(0x277de0,.22,.2),car,.23,1.82,-.12);
+    car.userData.redLight.material.emissive=new THREE.Color(0x9d0808);
+    car.userData.blueLight.material.emissive=new THREE.Color(0x092e9d);
+    box(car,.12,.43,.018,mat(0xf1eee2,.6),-.92,.83,0);
+    box(car,.12,.43,.018,mat(0xf1eee2,.6),.92,.83,0);
+  }
+  return car;
+}
+function makeBuilding(x,z,width,height,depth,index) {
+  const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z);
+  const palette=[0xaaa79c,0x8e9997,0xb7ad9a,0x777f7c,0xc0b9a9,0x777b79];
+  const facade=mat(palette[index%palette.length],.92), trim=mat(0x4c5553,.8), windowMat=mat(0x344c55,.28,.12);
+  const shell=box(group,width,height,depth,facade,0,height/2,0); shell.castShadow=true; shell.receiveShadow=true;
+  box(group,width+.12,.18,depth+.12,trim,0,.18,0);
+  const floors=Math.max(2,Math.floor(height/2.5)), cols=Math.max(2,Math.floor(width/1.65));
+  const winGeo=new THREE.BoxGeometry(.72,.92,.035);
+  const windows=new THREE.InstancedMesh(winGeo,windowMat,floors*cols*2);
+  const dummy=new THREE.Object3D(); let n=0;
+  for(let f=0;f<floors;f++) for(let c=0;c<cols;c++) for(const side of [-1,1]) {
+    dummy.position.set((c-(cols-1)/2)*1.48,1.45+f*2.35,side*(depth/2+.025));
+    dummy.updateMatrix(); windows.setMatrixAt(n++,dummy.matrix);
+  }
+  windows.count=n; windows.instanceMatrix.needsUpdate=true; group.add(windows);
+  // A darker recessed ground-floor shopfront and a projecting canopy.
+  box(group,width*.76,1.8,.07,windowMat,0,.95,depth/2+.055);
+  box(group,width*.84,.12,.8,mat(index%2?0x9a4933:0x687d79,.8),0,2.0,depth/2+.38);
+  world.buildings.push(group);
+}
 function makeWorld() {
-  scene.background=new THREE.Color(0xaebba8); scene.fog=new THREE.Fog(0xaebba8,42,175);
-  scene.add(new THREE.HemisphereLight(0xdce7ee,0x514536,1.12));
-  const fill=new THREE.DirectionalLight(0xc5d7d0,.38); fill.position.set(18,10,14); scene.add(fill);
-  const sun=new THREE.DirectionalLight(0xffe8c9,2.35); sun.position.set(-16,24,-12); sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-0.00012; sun.shadow.normalBias=0.035; sun.shadow.radius=3; sun.shadow.camera.left=-22; sun.shadow.camera.right=22; sun.shadow.camera.top=22; sun.shadow.camera.bottom=-22; scene.add(sun);
-  const groundMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#596a49',18000,17,false),roughness:1});
-  const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#765d42',14500,29,true),roughness:1});
-  world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2; world.ground.receiveShadow=true;
-  world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2; world.road.receiveShadow=true;
-  // Instanced ground cover: rich forest floor with only one additional draw call.
-  const grassGeo=new THREE.ConeGeometry(.026,.19,3,1);
-  const grassMat=new THREE.MeshStandardMaterial({color:0x82956a,roughness:1});
-  world.grass=new THREE.InstancedMesh(grassGeo,grassMat,2600);
-  world.grass.frustumCulled=false;
-  const grassDummy=new THREE.Object3D();
-  let grassSeed=93271;
-  const grassRand=()=>{grassSeed=(grassSeed*1664525+1013904223)>>>0;return grassSeed/4294967296;};
-  for(let i=0;i<2600;i++){
-    let x=(grassRand()-.5)*145;
-    if(Math.abs(x)<5.2)x+=(x<0?-1:1)*6.2;
-    const z=(grassRand()-.5)*285;
-    grassDummy.position.set(x,-.055,z);
-    grassDummy.rotation.set((grassRand()-.5)*.16,grassRand()*Math.PI*2,(grassRand()-.5)*.16);
-    const scale=.45+grassRand()*1.35;
-    grassDummy.scale.set(scale,scale,scale); grassDummy.updateMatrix();
-    world.grass.setMatrixAt(i,grassDummy.matrix);
-    world.grass.setColorAt(i,new THREE.Color(0x82966a).multiplyScalar(.72+grassRand()*.5));
+  scene.background=new THREE.Color(0xb6c1c2); scene.fog=new THREE.Fog(0xb6c1c2,85,260);
+  scene.add(new THREE.HemisphereLight(0xdce7ed,0x55514b,1.35));
+  const sun=new THREE.DirectionalLight(0xffe6c8,2.1); sun.position.set(-28,42,-20); sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-38; sun.shadow.camera.right=38; sun.shadow.camera.top=42; sun.shadow.camera.bottom=-42; sun.shadow.normalBias=.035; scene.add(sun);
+  const asphalt=mat(0x343a3b,1), sidewalk=mat(0x9b9b91,1), concrete=mat(0x777d7b,.95);
+  world.ground=add(new THREE.PlaneGeometry(220,520),mat(0x777d70,1),scene,0,-.17,-150); world.ground.rotation.x=-Math.PI/2;
+  world.road=add(new THREE.PlaneGeometry(20,520),asphalt,scene,0,-.105,-150); world.road.rotation.x=-Math.PI/2;
+  // Broad avenue, sidewalks, curbs and broken lane markings.
+  for(const x of [-11.2,11.2]) {
+    const walk=add(new THREE.PlaneGeometry(4.2,520),sidewalk,scene,x,-.07,-150); walk.rotation.x=-Math.PI/2;
+    box(scene, .28,.22,520,concrete,x<0?-9.05:9.05,.02,-150);
   }
-  world.grass.instanceMatrix.needsUpdate=true;
-  world.grass.position.set(0,-.10,-110);
-  scene.add(world.grass);
-  // Five spaced kickers give the free-ride route a readable rhythm and real airtime.
-  [-34,-82,-132,-188,-246].forEach((z,i)=>makeRamp(z,(i%2===0?-.45:.45)));
-  for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
-  for(let i=0;i<70;i++) {
-    const x=(Math.random()-.5)*34,z=14-Math.random()*285;
-    if(Math.abs(x)>4.8) { const size=.22+Math.random()*.48; const rock=add(new THREE.DodecahedronGeometry(size,1),M.dirt,scene,x,size*.62,z); rock.castShadow=true; rock.receiveShadow=true; rock.scale.set(1.05,.78,.92); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); world.obstacles.push({object:rock,radius:size*.92+.38,type:'rock'}); }
+  const lineMat=mat(0xd8d4bf,.85);
+  for(const x of [-3.35,3.35]) for(let z=70;z>-420;z-=13) {
+    const dash=box(scene,.12,.018,5.6,lineMat,x,-.085,z);
   }
-  const skyCanvas=document.createElement('canvas'); skyCanvas.width=32; skyCanvas.height=512;
-  const skyCtx=skyCanvas.getContext('2d'), skyGrad=skyCtx.createLinearGradient(0,0,0,512);
-  skyGrad.addColorStop(0,'#8299a0'); skyGrad.addColorStop(.42,'#b8c4b1'); skyGrad.addColorStop(.78,'#d4d0b2'); skyGrad.addColorStop(1,'#a4ad88');
-  skyCtx.fillStyle=skyGrad; skyCtx.fillRect(0,0,32,512);
-  const skyTexture=new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace=THREE.SRGBColorSpace;
-  const sky=add(new THREE.SphereGeometry(180,32,20),new THREE.MeshBasicMaterial({map:skyTexture,side:THREE.BackSide,depthWrite:false}),scene,0,0,0); sky.renderOrder=-1;
-  // Distant layered forest silhouettes soften the horizon and add depth.
-  for(let i=0;i<46;i++) {
-    const x=(i-23)*7.5, z=-125-(i%5)*8, h=13+(i%7)*1.8;
-    const trunk=add(new THREE.CylinderGeometry(.22,.42,h*.48,7),M.bark,scene,x,h*.24,z);
-    const crown=add(new THREE.ConeGeometry(4.8,h*.68,8),i%3?M.leaf:M.leaf2,scene,x,h*.70,z);
-    crown.rotation.y=i*.61;
+  const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150);
+  // Street furniture and a dense, varied block of mid-rise buildings.
+  for(let i=0;i<34;i++) {
+    const z=42-i*14.5;
+    for(const side of [-1,1]) {
+      const width=8+((i*7+side*3)%5)*1.5, height=10+((i*11+side*7)%8)*2.1, depth=10+((i*5)%5)*1.7;
+      makeBuilding(side*(14+width/2),z,width,height,depth,i+(side>0?3:0));
+      const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,0,z-4);
+      rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
+      rod(pole,[0,5.3,0],[-side*.9,5.3,0],.06,mat(0x444b49,.65));
+      const lamp=add(new THREE.SphereGeometry(.19,12,10),mat(0xe6d6a5,.3),pole,-side*.9,5.22,0);
+      lamp.material.emissive=new THREE.Color(0x5b4822); world.streetlights.push(pole);
+    }
+  }
+  // Traffic flows toward the rider in the opposite lane; each car is recycled ahead.
+  const trafficColors=[0x9aacae,0x5c6669,0xb5b0a1,0x334b50,0x7d3f32,0xc2c3bd,0x4b514d];
+  for(let i=0;i<10;i++) {
+    const car=makeCar(trafficColors[i%trafficColors.length]);
+    car.position.set(i%2===0?-5.7:5.7,.0,-24-i*27);
+    car.rotation.y=Math.PI; // front faces toward the approaching player
+    scene.add(car);
+    car.userData.speed=5.5+(i%5)*1.35;
+    car.userData.lane=car.position.x;
+    world.traffic.push(car);
+    world.obstacles.push({object:car,radius:1.55,type:'traffic'});
+  }
+  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,0,16); world.police=police;
+  // Low-contrast distant skyline gives the avenue a readable urban horizon.
+  for(let i=0;i<22;i++) {
+    const x=(i-11)*15, h=22+(i*17%7)*4;
+    const b=box(scene,10,h,12,mat(i%2?0x899394:0x9b9f98,1),x,h/2,-285-(i%3)*12);
   }
 }
 function initAudio() {
@@ -382,6 +427,32 @@ function update(dt) {
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading;
   bike.rotation.z=state.lean; bike.rotation.x=state.airborne?state.trickSpin:THREE.MathUtils.damp(bike.rotation.x,0,8,dt);
+  // Update oncoming traffic and the pursuing police interceptor in world space.
+  for(const car of world.traffic) {
+    car.position.z+=car.userData.speed*dt;
+    if(car.position.z-bike.position.z>20) {
+      car.position.z=bike.position.z-235-Math.random()*90;
+      car.position.x=car.userData.lane;
+    }
+  }
+  if(world.police) {
+    const cop=world.police, gap=cop.position.z-bike.position.z;
+    const chaseSpeed=THREE.MathUtils.clamp(state.speed+5.5,11,34);
+    cop.position.z-=chaseSpeed*dt;
+    cop.position.x=THREE.MathUtils.damp(cop.position.x,THREE.MathUtils.clamp(bike.position.x*.72,-4.8,4.8),2.6,dt);
+    if(gap<5.2) {
+      const hitSpeed=Math.max(0,chaseSpeed-state.speed);
+      if(state.collisionLock<=0 && hitSpeed>2) {
+        state.health=Math.max(0,state.health-Math.round(3+hitSpeed*1.4));
+        state.speed*=.68; state.collisionLock=.9; state.crashFlash=.35;
+        cop.position.z=bike.position.z+10;
+      }
+    }
+    if(gap>34) cop.position.z=bike.position.z+25;
+    const flash=Math.sin(performance.now()*.018)>0;
+    if(cop.userData.redLight) cop.userData.redLight.visible=flash;
+    if(cop.userData.blueLight) cop.userData.blueLight.visible=!flash;
+  }
   const previousX=bike.position.x, previousZ=bike.position.z;
   const travelX=Math.sin(state.heading)*state.speed*dt*.52;
   const travelZ=-Math.cos(state.heading)*state.speed*dt;
@@ -470,9 +541,9 @@ function update(dt) {
   const gearNode=$('gear'); if(gearNode) gearNode.textContent=state.gear;
   const rpmNode=$('rpm'); if(rpmNode) rpmNode.textContent=Math.round(state.rpm/100)*100;
   const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
-  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'Q/E — ВРАЩЕНИЕ · 1/2/3 — ТРЮКИ';
+  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'ГОРОД · ТРАФИК · ПОЛИЦИЯ';
 
-  world.ground.position.z=bike.position.z-110; world.road.position.z=bike.position.z-110; if(world.grass) world.grass.position.z=world.ground.position.z;
+  world.ground.position.z=bike.position.z-150; world.road.position.z=bike.position.z-150;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
