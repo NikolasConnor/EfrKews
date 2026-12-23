@@ -197,13 +197,13 @@ function makeBike() {
   rod(chassis,[.12,.58,.15],[.28,.48,.53],.035,M.metal);
   // Front fork and rear swingarm.
   frontFork=new THREE.Group(); chassis.add(frontFork);
-  rod(frontFork,[-.16,.42,-.72],[-.16,1.31,-.55],.047,M.chrome);
-  rod(frontFork,[.16,.42,-.72],[.16,1.31,-.55],.047,M.chrome);
+  rod(frontFork,[-.16,.29,-.72],[-.16,1.31,-.55],.047,M.chrome);
+  rod(frontFork,[.16,.29,-.72],[.16,1.31,-.55],.047,M.chrome);
   box(frontFork,.47,.12,.25,M.red,0,1.28,-.56);
   box(frontFork,.34,.055,.16,M.metal,0,1.37,-.55);
   for(const side of [-1,1]) { const guard=box(frontFork,.105,.64,.12,M.white,side*.16,.78,-.67); guard.rotation.x=-.16; }
   rearSwing=new THREE.Group(); chassis.add(rearSwing);
-  rod(rearSwing,[0,.76,.20],[0,.42,.72],.045,M.metal);
+  rod(rearSwing,[0,.76,.20],[0,.265,.72],.045,M.metal);
   rod(rearSwing,[-.13,.75,.18],[.13,.75,.18],.025,M.black);
   rod(rearSwing,[0,.78,.25],[0,.49,.62],.045,M.orange);
   // Exhaust silencer on the right side.
@@ -218,8 +218,9 @@ function makeBike() {
   }
   box(chassis,.26,.20,.045,M.glass,0,1.36,-.755);
   const frontFender=box(chassis,.38,.07,.70,M.red,0,.82,-.86); frontFender.rotation.x=-.16;
-  const rearFender=box(chassis,.37,.07,.67,M.white,0,.96,.79); rearFender.rotation.x=.08;
+  const rearFender=box(chassis,.37,.07,.67,M.white,0,.77,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
+  frontWheel.position.y=.285; rearWheel.position.y=.265;
   riderModel=makeRider(chassis);
   bike.traverse(o=>{if(o.isMesh && o.geometry){o.geometry.computeBoundingSphere();o.castShadow=o.geometry.boundingSphere.radius>.13;}});
   bike.position.set(0,0,0);
@@ -288,7 +289,7 @@ function makeRamp(z,x=0) {
 
 function makeCar(color=0x9ca5a5, police=false) {
   const car=new THREE.Group(); car.userData.wheels=[];
-  const carShadow=add(new THREE.CircleGeometry(1,16),new THREE.MeshBasicMaterial({color:0x101512,transparent:true,opacity:.22,depthWrite:false}),car,0,.015,0); carShadow.rotation.x=-Math.PI/2; carShadow.scale.set(1.02,1.75,1);
+  const carShadow=add(new THREE.CircleGeometry(1,16),new THREE.MeshBasicMaterial({color:0x101512,transparent:true,opacity:.22,depthWrite:false}),car,0,.015,0); carShadow.position.y=.05; carShadow.rotation.x=-Math.PI/2; carShadow.scale.set(1.02,1.75,1);
   const bodyMat=mat(color,.42,.12), dark=mat(0x202522,.78), glass=mat(0x263b42,.22,.12);
   const rubber=mat(0x151816,.95);
   if(!sedanBodyGeometry) {
@@ -439,7 +440,7 @@ function makeWorld() {
   const trafficColors=[0x9aacae,0x5c6669,0xb5b0a1,0x334b50,0x7d3f32,0xc2c3bd,0x4b514d];
   for(let i=0;i<6;i++) {
     const car=makeCar(trafficColors[i%trafficColors.length]);
-    car.position.set(i%2===0?-5.7:5.7,.0,-24-i*27);
+    car.position.set(i%2===0?-5.7:5.7,-.155,-24-i*27);
     car.rotation.y=Math.PI; // front faces toward the approaching player
     scene.add(car);
     car.userData.speed=5.5+(i%5)*1.35;
@@ -448,7 +449,7 @@ function makeWorld() {
     world.obstacles.push({object:car,radius:1.55,type:'traffic'});
   }
   for(const [z,x] of [[-55,-1.5],[-155,1.5],[-255,0],[-355,-1.5]]) makeRamp(z,x);
-  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,0,15); world.police=police;
+  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,-.155,15); world.police=police;
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
     const x=(i-11)*15, h=22+(i*17%7)*4;
@@ -662,8 +663,8 @@ function update(dt) {
   chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,state.airborne?-.10:(gas?-.025:0),4.5,dt);
   if(riderModel){riderModel.rotation.z=THREE.MathUtils.damp(riderModel.rotation.z,state.crashPose?-.72:0, state.crashPose?2.2:5,dt);riderModel.rotation.x=THREE.MathUtils.damp(riderModel.rotation.x,state.crashPose?.38:0,3.2,dt);}
   frontFork.position.y=suspensionTravel*.55;
-  frontWheel.position.y=.39+suspensionTravel*.55;
-  rearWheel.position.y=.37+suspensionTravel*.22;
+  frontWheel.position.y=.285+suspensionTravel*.55;
+  rearWheel.position.y=.265+suspensionTravel*.22;
   frontWheel.rotation.x+=state.speed*dt/.39; rearWheel.rotation.x+=state.speed*dt/.37;
 
   hudAccumulator+=dt;
