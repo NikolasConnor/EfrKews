@@ -22,6 +22,6 @@ Open http://localhost:8000. Three.js is loaded from jsDelivr, so the first launc
 
 ## Deploy
 
-Enable GitHub Pages for the `main` branch, root folder. The site will be available at https://nikolasconnor.github.io/EfrKews/.
+Enable GitHub Pages in repository Settings → Pages → Deploy from a branch, then select `gh-pages` and `/ (root)`. The Actions workflow publishes the static site to that branch automatically. The site will be available at https://nikolasconnor.github.io/EfrKews/.
 
-This is the first playable prototype. The bike is a hand-built 3D approximation; the supplied motorcycle photo can be used later to refine its exact decals and geometry.
+On desktop use W / ↑ for throttle, S / ↓ for brake and A / ← / D / → to steer. On phones use the on-screen controls in landscape orientation. Tap the sound icon to enable the synthesized engine loop.\n\nThis is the first playable prototype. The bike is a hand-built 3D approximation; the supplied motorcycle photo can be used later to refine its exact decals and geometry.
