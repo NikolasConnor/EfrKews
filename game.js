@@ -7,7 +7,7 @@ const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
-let scene, camera, rearCamera, renderer, cityFacadeTextures=[], bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
+let scene, camera, rearCamera, renderer, cityFacadeTextures=[], sedanBodyGeometry, sedanCabinGeometry, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -284,33 +284,53 @@ function makeRamp(z,x=0) {
 
 function makeCar(color=0x9ca5a5, police=false) {
   const car=new THREE.Group(); car.userData.wheels=[];
-  const bodyMat=mat(color,.42,.18), dark=mat(0x202522,.78), glass=mat(0x263b42,.22,.12);
-  const rubber=mat(0x151816,.95), chrome=mat(0x929b99,.28,.7);
-  const body=add(new THREE.BoxGeometry(1.82,.62,3.55),bodyMat,car,0,.72,0); body.castShadow=true;
-  const cabin=add(new THREE.BoxGeometry(1.52,.68,1.72),bodyMat,car,0,1.31,-.12); cabin.castShadow=true;
-  box(car,1.42,.49,1.58,glass,0,1.34,-.13);
-  box(car,1.64,.16,.88,bodyMat,0,.91,-1.18);
-  box(car,1.58,.15,.62,bodyMat,0,.88,1.35);
-  box(car,1.62,.12,.10,dark,0,.59,-1.79);
-  box(car,1.62,.12,.10,dark,0,.59,1.79);
-  box(car,.82,.10,.035,dark,0,.78,-1.81);
-  box(car,1.46,.11,.08,bodyMat,0,1.05,-.97);
-  box(car,1.48,.10,.08,bodyMat,0,1.05,.75);
-  for(const x of [-.94,.94]) for(const z of [-1.12,1.12]) {
-    const wheel=add(new THREE.CylinderGeometry(.34,.34,.19,16),rubber,car,x,.39,z); wheel.rotation.z=Math.PI/2; car.userData.wheels.push(wheel);
+  const bodyMat=mat(color,.42,.12), dark=mat(0x202522,.78), glass=mat(0x263b42,.22,.12);
+  const rubber=mat(0x151816,.95);
+  if(!sedanBodyGeometry) {
+    const shape=new THREE.Shape();
+    shape.moveTo(-1.78,.16); shape.lineTo(-1.64,.58); shape.lineTo(-1.12,.78);
+    shape.lineTo(.98,.78); shape.lineTo(1.58,.62); shape.lineTo(1.78,.20);
+    shape.lineTo(1.48,.08); shape.lineTo(-1.48,.08); shape.closePath();
+    sedanBodyGeometry=new THREE.ExtrudeGeometry(shape,{depth:1.82,steps:1,bevelEnabled:true,bevelSegments:2,bevelSize:.035,bevelThickness:.035});
+    sedanBodyGeometry.translate(0,0,-.91); sedanBodyGeometry.rotateY(Math.PI/2); sedanBodyGeometry.computeVertexNormals();
   }
-  for(const x of [-.63,.63]) {
-    box(car,.25,.16,.045,mat(0xe9e5d6,.32),x,.78,-1.79);
-    box(car,.25,.15,.045,mat(0xb72d25,.3),x,.77,1.79);
+  if(!sedanCabinGeometry) {
+    const cabinShape=new THREE.Shape();
+    cabinShape.moveTo(-.94,.76); cabinShape.lineTo(-.59,1.48); cabinShape.lineTo(.43,1.48);
+    cabinShape.lineTo(.94,.76); cabinShape.closePath();
+    sedanCabinGeometry=new THREE.ExtrudeGeometry(cabinShape,{depth:1.38,steps:1,bevelEnabled:true,bevelSegments:2,bevelSize:.025,bevelThickness:.025});
+    sedanCabinGeometry.translate(0,0,-.69); sedanCabinGeometry.rotateY(Math.PI/2); sedanCabinGeometry.computeVertexNormals();
+  }
+  add(sedanBodyGeometry,bodyMat,car);
+  add(sedanCabinGeometry,bodyMat,car);
+  // Separate glass panes follow the sloping roofline instead of a solid glass-coloured block.
+  for(const side of [-1,1]) {
+    const pane=box(car,.035,.42,1.15,glass,side*.704,1.16,-.02);
+    pane.rotation.z=side*.015;
+  }
+  const windshield=box(car,1.20,.43,.035,glass,0,1.16,-.63); windshield.rotation.x=-.12;
+  const rearGlass=box(car,1.16,.39,.035,glass,0,1.14,.61); rearGlass.rotation.x=.12;
+  box(car,1.62,.12,.11,dark,0,.20,-1.78);
+  box(car,1.62,.12,.11,dark,0,.20,1.78);
+  box(car,.82,.10,.035,dark,0,.57,-1.80);
+  // Front grille, paired headlights and rear lamps.
+  box(car,.72,.20,.035,dark,0,.48,-1.81);
+  for(const x of [-.64,.64]) {
+    box(car,.27,.14,.04,mat(0xd9d6c8,.28),x,.59,-1.80);
+    box(car,.25,.13,.04,mat(0xa52e25,.3),x,.56,1.80);
+  }
+  for(const x of [-.94,.94]) for(const z of [-1.12,1.12]) {
+    const wheel=add(new THREE.CylinderGeometry(.34,.34,.19,18),rubber,car,x,.39,z);
+    wheel.rotation.z=Math.PI/2; car.userData.wheels.push(wheel);
   }
   if(police) {
-    box(car,.82,.13,.28,mat(0x181d1e,.25,.2),0,1.72,-.12);
-    car.userData.redLight=add(new THREE.BoxGeometry(.32,.14,.18),mat(0xe3342d,.22,.2),car,-.23,1.82,-.12);
-    car.userData.blueLight=add(new THREE.BoxGeometry(.32,.14,.18),mat(0x277de0,.22,.2),car,.23,1.82,-.12);
+    box(car,.82,.11,.24,mat(0x181d1e,.25,.2),0,1.55,-.08);
+    car.userData.redLight=add(new THREE.BoxGeometry(.32,.13,.16),mat(0xe3342d,.22,.2),car,-.23,1.66,-.08);
+    car.userData.blueLight=add(new THREE.BoxGeometry(.32,.13,.16),mat(0x277de0,.22,.2),car,.23,1.66,-.08);
     car.userData.redLight.material.emissive=new THREE.Color(0x9d0808);
     car.userData.blueLight.material.emissive=new THREE.Color(0x092e9d);
-    box(car,.12,.43,.018,mat(0xf1eee2,.6),-.92,.83,0);
-    box(car,.12,.43,.018,mat(0xf1eee2,.6),.92,.83,0);
+    box(car,.12,.38,.018,mat(0xf1eee2,.6),-.92,.72,0);
+    box(car,.12,.38,.018,mat(0xf1eee2,.6),.92,.72,0);
   }
   return car;
 }
@@ -341,7 +361,11 @@ function makeFacadeTexture(seed=1) {
 function makeBuilding(x,z,width,height,depth,index) {
   const palette=[0xaaa79c,0x8e9997,0xb7ad9a,0x777f7c,0xc0b9a9,0x777b79];
   const material=new THREE.MeshStandardMaterial({color:palette[index%palette.length],map:cityFacadeTextures[index%cityFacadeTextures.length],roughness:.94});
-  const mesh=add(new THREE.BoxGeometry(width,height,depth),material,scene,x,height/2,z);
+  const geometry=new THREE.BoxGeometry(width,height,depth); geometry.clearGroups();
+  const uv=geometry.attributes.uv;
+  for(let face=0;face<6;face++) if(face!==4&&face!==5) for(let v=0;v<4;v++) uv.setXY(face*4+v,.985,.985);
+  uv.needsUpdate=true;
+  const mesh=add(geometry,material,scene,x,height/2,z);
   world.buildings.push(mesh);
 }
 function makeWorld() {
@@ -349,7 +373,7 @@ function makeWorld() {
   scene.add(new THREE.HemisphereLight(0xdce7ed,0x55514b,1.35));
   const sun=new THREE.DirectionalLight(0xffe6c8,1.65); sun.position.set(-28,42,-20); sun.castShadow=false;
   sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-38; sun.shadow.camera.right=38; sun.shadow.camera.top=42; sun.shadow.camera.bottom=-42; sun.shadow.normalBias=.035; scene.add(sun);
-  cityFacadeTextures=[1,2,3,4].map(makeFacadeTexture);
+  cityFacadeTextures=[1,2,3,4].map((_,i)=>makeFacadeTexture(i+1));
   const roadTexture=makeSurfaceTexture('#343a3b',2600,42,true);
   const asphalt=new THREE.MeshStandardMaterial({color:0xffffff,map:roadTexture,roughness:1});
   const sidewalk=mat(0x9b9b91,1), concrete=mat(0x777d7b,.95);
@@ -363,7 +387,7 @@ function makeWorld() {
   }
   const lineMat=mat(0xd8d4bf,.85);
   const dashGeo=new THREE.BoxGeometry(.12,.018,5.6);
-  const dashes=new THREE.InstancedMesh(dashGeo,lineMat,64);
+  const dashes=new THREE.InstancedMesh(dashGeo,lineMat,66);
   const dummy=new THREE.Object3D(); let dashIndex=0;
   for(const x of [-3.35,3.35]) for(let z=70;z>-420;z-=15) {
     dummy.position.set(x,-.085,z); dummy.updateMatrix(); dashes.setMatrixAt(dashIndex++,dummy.matrix);
@@ -633,10 +657,10 @@ function update(dt) {
 }
 let frameCounter=0, qualitySampleTime=0, qualityFrames=0;
 function animate() {
-  requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),.04);
+  requestAnimationFrame(animate); const rawDelta=clock.getDelta(), dt=Math.min(rawDelta,.04);
   if(state.started&&!state.paused) update(dt);
   renderer.render(scene,camera);
-  frameCounter++; qualitySampleTime+=dt; qualityFrames++;
+  frameCounter++; qualitySampleTime+=rawDelta; qualityFrames++;
   if(qualitySampleTime>=2.0) {
     const fps=qualityFrames/qualitySampleTime;
     const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
