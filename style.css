@@ -3,3 +3,5 @@
 .mobile-controls button:active{background:rgba(240,82,43,.65);transform:scale(.96)}
 #game canvas{touch-action:none}
 @media(max-width:700px){.mobile-controls{bottom:max(18px,env(safe-area-inset-bottom))}.ride button{min-width:65px}.steer button{width:62px;height:62px}}
+
+.ride-meta{min-width:48px}.ride-meta strong{font:800 27px 'Barlow Condensed';color:var(--orange)}.air-status{font-size:8px!important;letter-spacing:.12em;color:#d7d6c9}.rpm-panel{display:flex;flex-direction:column;gap:9px;min-width:110px;padding:5px 0 0 17px;border-left:1px solid var(--line);text-shadow:0 2px 15px #172016}.rpm-panel>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.rpm-panel span{font-size:8px;letter-spacing:.16em}.rpm-panel strong{font:700 18px 'Barlow Condensed'}.rpm-track{height:3px;background:rgba(240,238,229,.22);overflow:hidden}.rpm-track i{display:block;width:16%;height:100%;background:var(--orange);transition:width .12s linear}@media(max-width:700px){.rpm-panel{display:none}.ride-meta{gap:3px}.hud{gap:12px}}
