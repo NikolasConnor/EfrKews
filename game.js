@@ -29,30 +29,61 @@ function rod(parent,a,b,r,material,r2=r) {
 }
 function makeRider(parent) {
   const rider=new THREE.Group(); parent.add(rider);
-  const suit=mat(0x242a25,.82), pants=mat(0x30342f,.9), boot=mat(0x171b18,.72), red=mat(0xd9472a,.55), helmet=mat(0xe9e7dc,.28), visor=mat(0x252d2b,.18,.25), glove=mat(0x171916,.8);
-  // Compact forward riding posture, positioned over the seat.
-  const pelvis=add(new THREE.SphereGeometry(.19,16,12),pants,rider,0,1.43,.27); pelvis.scale.set(1,.72,1.15);
-  const torso=add(new THREE.CapsuleGeometry(.205,.42,6,12),suit,rider,0,1.69,-.02); torso.rotation.x=-.48; torso.rotation.z=.04;
-  const chest=add(new THREE.BoxGeometry(.40,.28,.20),red,rider,0,1.77,-.10); chest.rotation.x=-.42;
-  // Protective back hump and shoulder armour.
-  const hump=add(new THREE.SphereGeometry(.19,12,10),suit,rider,0,1.91,.12); hump.scale.set(1,.7,.7);
+  const suit=mat(0x292e2a,.76), fabric=mat(0x3a4039,.9), pants=mat(0x252a26,.88);
+  const red=mat(0xd9472a,.48), white=mat(0xe9e7dc,.52), boot=mat(0x242722,.62);
+  const rubber=mat(0x171b18,.82), helmet=mat(0xe7e5da,.3), visor=mat(0x202a29,.2,.22), metal=mat(0x9da39b,.32,.65);
+  const capsuleBetween=(a,b,r,material,radial=12)=>{
+    const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);
+    const mesh=add(new THREE.CapsuleGeometry(r,Math.max(.01,v.length()-r*2),5,radial),material,rider);
+    mesh.position.copy(A.add(B).multiplyScalar(.5));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize()); return mesh;
+  };
+  // Seated motocross posture: hips back, chest forward, elbows bent toward the grips.
+  const pelvis=add(new THREE.SphereGeometry(.19,20,16),pants,rider,0,1.43,.29); pelvis.scale.set(1,.72,1.12);
+  const torso=add(new THREE.CapsuleGeometry(.205,.40,8,18),suit,rider,0,1.68,-.025);
+  torso.rotation.x=-.43; torso.rotation.z=.025;
+  const chest=add(new THREE.SphereGeometry(.225,20,16),red,rider,0,1.76,-.105);
+  chest.scale.set(1.02,.78,.74); chest.rotation.x=-.38;
+  const chestPanel=add(new THREE.BoxGeometry(.22,.22,.035),white,rider,0,1.77,-.27); chestPanel.rotation.x=-.38;
+  const back=add(new THREE.SphereGeometry(.19,16,12),fabric,rider,0,1.82,.10); back.scale.set(1,.9,.65);
+  const collar=add(new THREE.TorusGeometry(.145,.045,10,24),rubber,rider,0,1.91,-.13); collar.rotation.x=Math.PI/2;
+  // Shoulder caps, articulated forearms, gloves and visible elbow protection.
   for(const side of [-1,1]) {
-    add(new THREE.SphereGeometry(.105,12,10),red,rider,side*.235,1.77,-.08);
-    rod(rider,[side*.20,1.75,-.10],[side*.36,1.55,-.36],.075,suit,.09);
-    add(new THREE.SphereGeometry(.075,10,8),glove,rider,side*.37,1.52,-.38);
-    rod(rider,[side*.36,1.55,-.36],[side*.39,1.42,-.58],.035,glove);
-    // Bent legs grip the tank, with tall motocross boots.
-    rod(rider,[side*.13,1.43,.30],[side*.25,1.12,.05],.105,pants,.12);
-    rod(rider,[side*.25,1.12,.05],[side*.19,.82,.20],.085,boot,.10);
-    const bootToe=add(new THREE.BoxGeometry(.16,.12,.27),boot,rider,side*.19,.78,.10); bootToe.rotation.x=-.15;
-    box(rider,.12,.22,.10,red,side*.25,1.10,.06);
+    add(new THREE.SphereGeometry(.125,16,12),red,rider,side*.225,1.77,-.08).scale.set(1,.8,1.05);
+    capsuleBetween([side*.22,1.76,-.08],[side*.34,1.58,-.34],.073,suit);
+    add(new THREE.SphereGeometry(.082,12,10),white,rider,side*.34,1.59,-.32);
+    capsuleBetween([side*.34,1.58,-.34],[side*.405,1.45,-.55],.052,fabric);
+    const gloveMesh=add(new THREE.CapsuleGeometry(.055,.085,4,10),rubber,rider,side*.405,1.435,-.565);
+    gloveMesh.rotation.x=Math.PI/2; gloveMesh.rotation.z=side*.12;
+    box(rider,.10,.045,.09,red,side*.405,1.47,-.56);
+    // Thighs clamp the tank; knees and tall reinforced boots sit at the footpegs.
+    capsuleBetween([side*.12,1.43,.30],[side*.245,1.12,.02],.105,pants);
+    add(new THREE.SphereGeometry(.105,14,12),white,rider,side*.245,1.12,.02);
+    capsuleBetween([side*.245,1.12,.02],[side*.19,.84,.22],.078,boot);
+    const shin=box(rider,.13,.22,.065,white,side*.19,.99,.075); shin.rotation.x=-.18;
+    const bootShaft=add(new THREE.CapsuleGeometry(.085,.20,5,12),boot,rider,side*.19,.84,.18);
+    bootShaft.rotation.x=Math.PI/2.7;
+    const toe=add(new THREE.BoxGeometry(.17,.12,.25),boot,rider,side*.19,.76,.06); toe.rotation.x=-.12;
+    box(rider,.18,.035,.20,metal,side*.19,.715,.08);
+    box(rider,.12,.12,.045,red,side*.19,.86,.115);
   }
-  // Full-face motocross helmet, peak, goggles and chin guard.
-  const head=add(new THREE.SphereGeometry(.205,24,18),helmet,rider,0,2.08,-.24); head.scale.set(1,1.12,1.05);
-  const peak=add(new THREE.BoxGeometry(.43,.055,.25),red,rider,0,2.18,-.40); peak.rotation.x=-.14;
-  const goggles=add(new THREE.BoxGeometry(.31,.105,.045),visor,rider,0,2.12,-.425);
-  const chin=add(new THREE.BoxGeometry(.22,.11,.16),helmet,rider,0,1.96,-.39); chin.rotation.x=-.2;
-  const stripe=add(new THREE.BoxGeometry(.035,.28,.018),red,rider,0,2.08,-.445);
+  // Full motocross helmet with angular chin, peak, goggle lens and vents.
+  const helmetShell=add(new THREE.SphereGeometry(.205,28,20),helmet,rider,0,2.075,-.235);
+  helmetShell.scale.set(.98,1.12,1.10);
+  const chinGuard=add(new THREE.SphereGeometry(.145,20,14),white,rider,0,1.985,-.365);
+  chinGuard.scale.set(.82,.55,.85);
+  const jaw=add(new THREE.BoxGeometry(.19,.09,.13),helmet,rider,0,1.99,-.40); jaw.rotation.x=-.18;
+  const peak=add(new THREE.BoxGeometry(.43,.045,.27),red,rider,0,2.19,-.405); peak.rotation.x=-.12;
+  const peakEdge=box(rider,.39,.018,.035,white,0,2.17,-.53);
+  const goggles=add(new THREE.BoxGeometry(.325,.09,.055),visor,rider,0,2.105,-.423);
+  const goggleFrame=add(new THREE.BoxGeometry(.35,.115,.025),rubber,rider,0,2.105,-.414);
+  const lens=add(new THREE.BoxGeometry(.285,.065,.012),visor,rider,0,2.105,-.433);
+  box(rider,.055,.12,.025,red,0,2.02,-.435);
+  for(const side of [-1,1]) {
+    const vent=add(new THREE.SphereGeometry(.025,8,8),rubber,rider,side*.13,2.18,-.31);
+    vent.scale.set(1,.6,.7);
+    box(rider,.035,.16,.025,red,side*.17,2.075,-.33);
+  }
   return rider;
 }
 function makeNumberTexture() {
@@ -64,7 +95,7 @@ function makeNumberTexture() {
 }
 function makeWheel(parent,z,isFront=false) {
   const group=new THREE.Group(); parent.add(group); group.position.z=z;
-  const wheel=new THREE.Group(); group.add(wheel); wheel.position.y=.405;
+  const wheel=new THREE.Group(); group.add(wheel); group.position.y=.405;
   // Proper motocross tyre: rounded carcass, sidewalls and individually modelled tread blocks.
   const tire=add(new THREE.TorusGeometry(.365,.105,18,72),M.rubber,wheel); tire.rotation.y=Math.PI/2;
   const sidewallMat=mat(0x252823,.98);
