@@ -123,7 +123,7 @@ function makeWheel(parent,z,isFront=false) {
   const hub=add(new THREE.CylinderGeometry(.067,.067,.19,24),M.metal,wheel); hub.rotation.z=Math.PI/2;
   const axle=add(new THREE.CylinderGeometry(.032,.032,.24,16),M.chrome,wheel); axle.rotation.z=Math.PI/2;
   const spokeGeo=new THREE.CylinderGeometry(.0045,.0045,.31,5);
-  const spokes=new THREE.InstancedMesh(spokeGeo,M.chrome,wheel,36);
+  const spokes=new THREE.InstancedMesh(spokeGeo,M.chrome,36);
   const spokeDummy=new THREE.Object3D(); let spokeIndex=0;
   for(let i=0;i<18;i++) {
     const a=i*Math.PI*2/18;
@@ -607,6 +607,7 @@ function animate() {
   requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),.04);
   if(state.started&&!state.paused) update(dt);
   renderer.render(scene,camera);
+  const mirrorNode=document.querySelector('.rear-mirror'); if(mirrorNode) mirrorNode.style.display=state.started?'block':'none';
   if(state.started) {
     const w=innerWidth,h=innerHeight,mw=Math.min(236,w*.30),mh=mw*.39,top=92,x=w-mw-18,y=h-top-mh;
     renderer.autoClear=false; renderer.clearDepth(); renderer.setScissorTest(true);
@@ -623,7 +624,10 @@ function init() {
     renderer.setPixelRatio(Math.min(devicePixelRatio,compact?1:1.25)); renderer.setSize(innerWidth,innerHeight);
     renderer.shadowMap.enabled=false; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.02;
-    root.appendChild(renderer.domElement); makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
+    root.appendChild(renderer.domElement);
+    const mirror=document.createElement('div'); mirror.className='rear-mirror';
+    mirror.innerHTML='<span>REAR VIEW / PATROL</span>'; root.appendChild(mirror);
+    makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
     $('loading').classList.add('done'); setTimeout(()=>$('loading')?.remove(),450); animate();
   } catch(error) { console.error(error); $('loading')?.classList.add('done'); $('error')?.classList.remove('hidden'); }
 }
