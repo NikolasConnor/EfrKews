@@ -6,7 +6,7 @@ const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], ground:null, road:null, marks:[] };
-const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0 };
+const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
@@ -453,11 +453,6 @@ function update(dt) {
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
-  // Keep the chase camera in front of nearby scenery instead of letting it sit inside trunks.
-  const camRay=new THREE.Vector3().subVectors(desired,new THREE.Vector3(bike.position.x,1.15+bike.position.y,bike.position.z));
-  const camLen=camRay.length(); camRay.normalize();
-  const cameraRaycaster=new THREE.Raycaster(new THREE.Vector3(bike.position.x,1.15+bike.position.y,bike.position.z),camRay,0,camLen);
-  const blockers=[]; for(const item of world.obstacles){if(item.type==='tree'){const p=item.object.position;const proxy={position:new THREE.Vector3(p.x,1.25,p.z),scale:new THREE.Vector3(1,1,1)};proxy.geometry=new THREE.SphereGeometry(item.radius+.3,8,6);proxy.material=M.bark;proxy.updateMatrixWorld=()=>{};}}
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
   camera.fov=THREE.MathUtils.damp(camera.fov,62+speedBlend*5,2.4,dt); camera.updateProjectionMatrix();
   camera.lookAt(bike.position.x,1.18+bike.position.y,bike.position.z-3.8);
