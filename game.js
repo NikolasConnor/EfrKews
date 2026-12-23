@@ -107,17 +107,27 @@ function makeWheel(parent,z,isFront=false) {
 function makeBike() {
   bike=new THREE.Group(); scene.add(bike);
   chassis=new THREE.Group(); bike.add(chassis);
-  // Frame, air-cooled engine, tank, seat and bodywork.
+  // Slim motocross frame and sculpted tank/seat instead of block-shaped body parts.
   box(chassis,.23,.13,.66,M.black,0,.83,.02);
-  box(chassis,.08,.38,.1,M.black,-.11,.85,-.13); box(chassis,.08,.38,.1,M.black,.11,.85,-.13);
+  rod(chassis,[-.11,.88,-.35],[-.20,.69,.34],.035,M.metal);
+  rod(chassis,[.11,.88,-.35],[.20,.69,.34],.035,M.metal);
   box(chassis,.34,.14,.31,M.white,0,1.02,.15);
-  const tank=box(chassis,.39,.27,.43,M.white,0,1.19,-.14); tank.rotation.x=-.1;
-  box(chassis,.40,.09,.34,M.red,0,1.13,-.43);
-  box(chassis,.34,.10,.34,M.white,0,1.13,.43);
-  box(chassis,.28,.085,.68,M.black,0,1.31,.35);
-  box(chassis,.25,.055,.44,M.redDark,0,1.36,.34);
+  const tank=add(new THREE.SphereGeometry(1,32,24),M.white,chassis,0,1.19,-.17);
+  tank.scale.set(.235,.17,.34); tank.rotation.x=-.12;
+  const tankTop=add(new THREE.SphereGeometry(1,24,16),M.red,chassis,0,1.315,-.22);
+  tankTop.scale.set(.17,.035,.23);
+  for(const side of [-1,1]) {
+    const shroud=add(new THREE.SphereGeometry(1,24,16),M.red,chassis,side*.205,1.13,-.39);
+    shroud.scale.set(.075,.135,.29); shroud.rotation.x=-.22;
+    const rearPanel=add(new THREE.SphereGeometry(1,20,14),M.white,chassis,side*.18,1.12,.34);
+    rearPanel.scale.set(.065,.105,.25); rearPanel.rotation.x=.12;
+  }
+  const seat=add(new THREE.CapsuleGeometry(.105,.38,5,16),M.black,chassis,0,1.31,.39);
+  seat.rotation.x=Math.PI/2;
+  const seatTrim=add(new THREE.CapsuleGeometry(.075,.35,4,12),M.redDark,chassis,0,1.365,.39);
+  seatTrim.rotation.x=Math.PI/2;
   // Front number plate with real 28 lettering texture.
-  const plate=box(chassis,.43,.39,.075,M.red,0,1.49,-.66); plate.rotation.x=-.08;
+  const plateShape=new THREE.Shape();\n  plateShape.moveTo(-.19,-.17); plateShape.lineTo(.19,-.17); plateShape.lineTo(.17,.14); plateShape.lineTo(.10,.19); plateShape.lineTo(-.10,.19); plateShape.lineTo(-.17,.14); plateShape.closePath();\n  add(new THREE.ShapeGeometry(plateShape),M.red,chassis,0,1.49,-.66);
   const numberTexture=makeNumberTexture();
   const number=box(chassis,.335,.265,.012,new THREE.MeshStandardMaterial({map:numberTexture,roughness:.6}),0,1.50,-.704);
   number.rotation.x=-.08;
