@@ -54,3 +54,23 @@
 
 .ride button.repair{height:38px;min-width:62px;background:#8d392a;border-color:#c65b43;color:#fff0e8}
 .ride button.repair[hidden]{display:none!important}
+
+@media (pointer:coarse) and (orientation:landscape){
+  .topbar{height:58px;padding-left:22px;padding-right:22px}
+  .hud{top:72px;left:22px;gap:13px}
+  .speed strong{font-size:58px}
+  .hud-meta{padding-left:10px}
+  .hud-meta strong{font-size:20px}
+  .intro{left:5vw;top:48%;width:min(350px,44vw);max-height:54vh;overflow:auto;padding-right:8px}
+  .intro h1{font-size:clamp(64px,9vw,100px);margin:16px 0 12px}
+  .intro p{font-size:10px;line-height:1.5}
+  .intro-foot{margin-top:16px}
+  .mobile-controls{bottom:max(10px,env(safe-area-inset-bottom));padding:0 16px;align-items:end}
+  .steer button{width:54px;height:54px}
+  .ride{gap:5px}
+  .ride button{height:44px;padding:0 9px;font-size:8px}
+  .ride button[data-trick]{height:32px;min-width:45px}
+  .ride .gas,.ride button.brake{height:52px;min-width:62px}
+  .bottom-left{left:22px;bottom:12px;font-size:8px}
+  .rear-mirror{top:66px;width:min(24vw,170px)}
+}

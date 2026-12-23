@@ -361,6 +361,7 @@ function makeFacadeTexture(seed=1) {
   ctx.fillStyle='#555b58';ctx.fillRect(0,462,256,50);
   for(let x=8;x<250;x+=48){ctx.fillStyle='#273b3e';ctx.fillRect(x,470,38,34);ctx.fillStyle='rgba(202,216,206,.26)';ctx.fillRect(x+3,473,5,27);}
   ctx.fillStyle=seed%2?'#9d543b':'#657b78';ctx.fillRect(0,452,256,7);
+  ctx.fillStyle=walls[(seed-1)%walls.length];ctx.fillRect(248,462,8,50);
   const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.anisotropy=2; return texture;
 }
@@ -449,7 +450,7 @@ function makeWorld() {
     world.obstacles.push({object:car,radius:1.55,type:'traffic'});
   }
   for(const [z,x] of [[-55,-1.5],[-155,1.5],[-255,0],[-355,-1.5]]) makeRamp(z,x);
-  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,-.155,25); world.police=police;
+  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,-.155,30); world.police=police;
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
     const x=(i-11)*15, h=22+(i*17%7)*4;
@@ -571,15 +572,15 @@ function update(dt) {
     cop.position.z-=chaseSpeed*dt;
     cop.position.x=THREE.MathUtils.damp(cop.position.x,THREE.MathUtils.clamp(bike.position.x*.72,-4.8,4.8),2.6,dt);
     for(const wheel of cop.userData.wheels||[]) wheel.rotation.x+=chaseSpeed*dt/.34;
-    if(gap<11) {
+    if(gap<8) {
       const hitSpeed=Math.max(0,chaseSpeed-state.speed);
       if(state.collisionLock<=0 && hitSpeed>2) {
-        state.health=Math.max(0,state.health-Math.round(3+hitSpeed*1.4));
+        state.health=Math.max(0,state.health-Math.min(5,Math.round(1+hitSpeed*.35)));
         state.speed*=.68; state.collisionLock=.9; state.crashFlash=.35;
-        cop.position.z=bike.position.z+25;
+        cop.position.z=bike.position.z+28;
       }
     }
-    if(gap>38) cop.position.z=bike.position.z+28;
+    if(gap>42) cop.position.z=bike.position.z+30;
     const flash=Math.sin(performance.now()*.018)>0;
     if(cop.userData.redLight) cop.userData.redLight.visible=flash;
     if(cop.userData.blueLight) cop.userData.blueLight.visible=!flash;
