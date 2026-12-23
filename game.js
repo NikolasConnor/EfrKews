@@ -7,7 +7,7 @@ const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], sidewalks:[], laneDashes:null, dashPositions:[], intersections:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
-let scene, camera, rearCamera, renderer, cityFacadeTextures=[], sedanBodyGeometry, sedanCabinGeometry, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
+let scene, camera, rearCamera, renderer, cityFacadeTextures=[], sedanBodyGeometry, sedanCabinGeometry, bike, bikeShadow, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -97,12 +97,13 @@ function makeWheel(parent,z,isFront=false) {
   const group=new THREE.Group(); parent.add(group); group.position.z=z;
   const wheel=new THREE.Group(); group.add(wheel);
   // Proper motocross tyre: rounded carcass, sidewalls and individually modelled tread blocks.
-  const tire=add(new THREE.TorusGeometry(.365,.105,18,72),M.rubber,wheel); tire.rotation.y=Math.PI/2;
+  const tireRadius=isFront?.325:.305, tireTube=isFront?.067:.065, treadRadius=tireRadius+tireTube*.72, rimRadius=tireRadius-.085;
+  const tire=add(new THREE.TorusGeometry(tireRadius,tireTube,18,72),M.rubber,wheel); tire.rotation.y=Math.PI/2;
   const sidewallMat=mat(0x252823,.98);
   for(const side of [-1,1]) {
-    const sidewall=add(new THREE.TorusGeometry(.365,.012,8,64),sidewallMat,wheel,side*.094,0,0);
+    const sidewall=add(new THREE.TorusGeometry(tireRadius,.012,8,64),sidewallMat,wheel,side*.094,0,0);
     sidewall.rotation.y=Math.PI/2;
-    const bead=add(new THREE.TorusGeometry(.315,.009,6,64),M.chrome,wheel,side*.102,0,0); bead.rotation.y=Math.PI/2;
+    const bead=add(new THREE.TorusGeometry(rimRadius+.02,.009,6,64),M.chrome,wheel,side*.102,0,0); bead.rotation.y=Math.PI/2;
   }
   // Alternating shoulder and centre knobs follow the circumference instead of floating around the tyre.
   const knobMat=mat(0x111410,1);
@@ -112,14 +113,14 @@ function makeWheel(parent,z,isFront=false) {
   for(let i=0;i<36;i++) {
     const a=i*Math.PI*2/36;
     for(const lane of [-.052,0,.052]) {
-      knobDummy.position.set(lane,Math.sin(a)*.447,Math.cos(a)*.447);
+      knobDummy.position.set(lane,Math.sin(a)*treadRadius,Math.cos(a)*treadRadius);
       knobDummy.rotation.set(Math.PI/2-a,lane*5,0);
       knobDummy.updateMatrix(); knobs.setMatrixAt(knobIndex++,knobDummy.matrix);
     }
   }
   knobs.instanceMatrix.needsUpdate=true; wheel.add(knobs);
   // Aluminium rim, hub and crossed spokes. Instancing keeps the wheel detailed without hundreds of draw calls.
-  const rim=add(new THREE.TorusGeometry(.286,.018,8,64),M.chrome,wheel); rim.rotation.y=Math.PI/2;
+  const rim=add(new THREE.TorusGeometry(rimRadius,.018,8,64),M.chrome,wheel); rim.rotation.y=Math.PI/2;
   const hub=add(new THREE.CylinderGeometry(.067,.067,.19,24),M.metal,wheel); hub.rotation.z=Math.PI/2;
   const axle=add(new THREE.CylinderGeometry(.032,.032,.24,16),M.chrome,wheel); axle.rotation.z=Math.PI/2;
   const spokeGeo=new THREE.CylinderGeometry(.0045,.0045,.31,5);
@@ -129,7 +130,7 @@ function makeWheel(parent,z,isFront=false) {
     const a=i*Math.PI*2/18;
     for(const side of [-1,1]) {
       const x=side*.078, offset=(i%2?1:-1)*.035;
-      const A=new THREE.Vector3(x,Math.sin(a)*.282,Math.cos(a)*.282);
+      const A=new THREE.Vector3(x,Math.sin(a)*(rimRadius-.004),Math.cos(a)*(rimRadius-.004));
       const B=new THREE.Vector3(x+offset,Math.sin(a+Math.PI/18)*.065,Math.cos(a+Math.PI/18)*.065);
       const delta=B.clone().sub(A);
       spokeDummy.position.copy(A.add(B).multiplyScalar(.5));
@@ -140,17 +141,19 @@ function makeWheel(parent,z,isFront=false) {
   }
   spokes.instanceMatrix.needsUpdate=true; wheel.add(spokes);
   // Ventilated brake rotor and caliper on the left side.
-  const disc=add(new THREE.CylinderGeometry(.225,.225,.012,48),M.chrome,wheel,-.105,0,0); disc.rotation.z=Math.PI/2;
-  const inner=add(new THREE.TorusGeometry(.145,.009,6,48),M.metal,wheel,-.115,0,0); inner.rotation.y=Math.PI/2;
+  const disc=add(new THREE.CylinderGeometry(tireRadius*.62,tireRadius*.62,.012,48),M.chrome,wheel,-.105,0,0); disc.rotation.z=Math.PI/2;
+  const inner=add(new THREE.TorusGeometry(tireRadius*.40,.009,6,48),M.metal,wheel,-.115,0,0); inner.rotation.y=Math.PI/2;
   for(let i=0;i<16;i++) {
     const a=i*Math.PI/8;
-    add(new THREE.SphereGeometry(.009,6,6),M.black,wheel,-.114,Math.sin(a)*.185,Math.cos(a)*.185);
+    add(new THREE.SphereGeometry(.009,6,6),M.black,wheel,-.114,Math.sin(a)*tireRadius*.51,Math.cos(a)*tireRadius*.51);
   }
-  box(wheel,.055,.12,.08,M.black,-.17,.13,.15);
+  box(wheel,.055,.12,.08,M.black,-.17,.11,.13);
   return group;
 }
 function makeBike() {
   bike=new THREE.Group(); scene.add(bike);
+  bikeShadow=add(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x101512,transparent:true,opacity:.25,depthWrite:false}),scene,0,-.095,0);
+  bikeShadow.rotation.x=-Math.PI/2; bikeShadow.scale.set(.62,1.25,1);
   chassis=new THREE.Group(); bike.add(chassis);
   // Slim motocross frame and sculpted tank/seat instead of block-shaped body parts.
   box(chassis,.23,.13,.66,M.black,0,.83,.02);
@@ -214,8 +217,8 @@ function makeBike() {
     box(chassis,.08,.08,.26,M.red,s*.22,1.15,-.42);
   }
   box(chassis,.26,.20,.045,M.glass,0,1.36,-.755);
-  const frontFender=box(chassis,.38,.07,.70,M.red,0,.91,-.86); frontFender.rotation.x=-.16;
-  const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
+  const frontFender=box(chassis,.38,.07,.70,M.red,0,.82,-.86); frontFender.rotation.x=-.16;
+  const rearFender=box(chassis,.37,.07,.67,M.white,0,.96,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
   riderModel=makeRider(chassis);
   bike.traverse(o=>{if(o.isMesh && o.geometry){o.geometry.computeBoundingSphere();o.castShadow=o.geometry.boundingSphere.radius>.13;}});
@@ -285,6 +288,7 @@ function makeRamp(z,x=0) {
 
 function makeCar(color=0x9ca5a5, police=false) {
   const car=new THREE.Group(); car.userData.wheels=[];
+  const carShadow=add(new THREE.CircleGeometry(1,16),new THREE.MeshBasicMaterial({color:0x101512,transparent:true,opacity:.22,depthWrite:false}),car,0,.015,0); carShadow.rotation.x=-Math.PI/2; carShadow.scale.set(1.02,1.75,1);
   const bodyMat=mat(color,.42,.12), dark=mat(0x202522,.78), glass=mat(0x263b42,.22,.12);
   const rubber=mat(0x151816,.95);
   if(!sedanBodyGeometry) {
@@ -547,6 +551,7 @@ function update(dt) {
   state.lean=THREE.MathUtils.damp(state.lean,-steer*(.20+state.speed*.0065),5.2,dt);
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading;
+  if(bikeShadow){bikeShadow.position.x=bike.position.x;bikeShadow.position.z=bike.position.z;bikeShadow.material.opacity=state.airborne?Math.max(.06,.25-bike.position.y*.035):.25;bikeShadow.scale.set(.62+bike.position.y*.08,1.25+bike.position.y*.12,1);}
   const whipRoll=state.airborne&&state.trickName==='WHIP'&&state.trickTimer>0?Math.sin((1.25-state.trickTimer)/1.25*Math.PI)*.72:0;
   bike.rotation.z=state.lean+whipRoll; bike.rotation.x=state.airborne?state.trickSpin:THREE.MathUtils.damp(bike.rotation.x,0,8,dt);
   chassis.rotation.y=THREE.MathUtils.damp(chassis.rotation.y,state.airborne&&state.trickName==='WHIP'&&state.trickTimer>0 ? .28 : 0,7,dt);
@@ -657,10 +662,9 @@ function update(dt) {
   chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,state.airborne?-.10:(gas?-.025:0),4.5,dt);
   if(riderModel){riderModel.rotation.z=THREE.MathUtils.damp(riderModel.rotation.z,state.crashPose?-.72:0, state.crashPose?2.2:5,dt);riderModel.rotation.x=THREE.MathUtils.damp(riderModel.rotation.x,state.crashPose?.38:0,3.2,dt);}
   frontFork.position.y=suspensionTravel*.55;
-  frontWheel.position.y=.405+suspensionTravel*.55;
-  rearWheel.position.y=.405+suspensionTravel*.22;
-  const wheelSpin=state.speed*dt/.47;
-  frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
+  frontWheel.position.y=.39+suspensionTravel*.55;
+  rearWheel.position.y=.37+suspensionTravel*.22;
+  frontWheel.rotation.x+=state.speed*dt/.39; rearWheel.rotation.x+=state.speed*dt/.37;
 
   hudAccumulator+=dt;
   if(hudAccumulator>=.1){hudAccumulator%=.1;
