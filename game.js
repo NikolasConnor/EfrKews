@@ -105,16 +105,20 @@ function makeWheel(parent,z,isFront=false) {
     sidewall.rotation.y=Math.PI/2;
     const bead=add(new THREE.TorusGeometry(rimRadius+.02,.009,6,64),M.chrome,wheel,side*.102,0,0); bead.rotation.y=Math.PI/2;
   }
-  // Alternating shoulder and centre knobs follow the circumference instead of floating around the tyre.
-  const knobMat=mat(0x111410,1);
-  const knobGeo=new THREE.BoxGeometry(.05,.074,.052);
+  // Shallow, moulded tread lugs: aligned to the tyre surface, not tall spikes.
+  const knobMat=mat(0x171a16,1);
+  const knobGeo=new THREE.BoxGeometry(.046,.012,.026);
   const knobs=new THREE.InstancedMesh(knobGeo,knobMat,108);
-  const knobDummy=new THREE.Object3D(); let knobIndex=0;
+  const knobDummy=new THREE.Object3D(); const radial=new THREE.Vector3(), tangentX=new THREE.Vector3(1,0,0), tangentZ=new THREE.Vector3();
+  const basis=new THREE.Matrix4(); let knobIndex=0;
   for(let i=0;i<36;i++) {
     const a=i*Math.PI*2/36;
+    radial.set(0,Math.sin(a),Math.cos(a));
+    tangentZ.crossVectors(tangentX,radial).normalize();
+    basis.makeBasis(tangentX,radial,tangentZ);
     for(const lane of [-.052,0,.052]) {
-      knobDummy.position.set(lane,Math.sin(a)*treadRadius,Math.cos(a)*treadRadius);
-      knobDummy.rotation.set(Math.PI/2-a,lane*5,0);
+      knobDummy.position.set(lane,radial.y*(tireRadius+tireTube*.78),radial.z*(tireRadius+tireTube*.78));
+      knobDummy.quaternion.setFromRotationMatrix(basis);
       knobDummy.updateMatrix(); knobs.setMatrixAt(knobIndex++,knobDummy.matrix);
     }
   }
@@ -548,17 +552,18 @@ function update(dt) {
   const steer=(right?1:0)-(left?1:0);
   const kmh=state.speed*3.6;
   // Close-ratio automatic gearbox with engine braking and a believable enduro speed ceiling.
-  const limits=[0,18,34,51,69,88];
+  // Faster, torquey enduro gearing with a useful top end; no sluggish 100 km/h ceiling.
+  const limits=[0,28,52,78,106,136];
   let nextGear=1;
   for(let i=1;i<limits.length;i++) if(kmh>limits[i]) nextGear=Math.min(i+1,5);
   state.gear=nextGear;
-  const gearTop=[0,18,34,51,69,96][state.gear];
-  const load=THREE.MathUtils.clamp(1-kmh/Math.max(gearTop,1),.12,1);
-  const acceleration=gas&&!state.wrecked?8.6*load:0;
-  const drag=gas?.62:1.05;
-  const braking=stop?23:0;
-  state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,29.5);
-  const rpmTarget=gas?Math.min(10800,1850+(state.speed/Math.max(gearTop/3.6,1))*7600):Math.max(1650,1850+state.speed*42);
+  const gearTop=[0,30,55,82,112,158][state.gear];
+  const load=THREE.MathUtils.clamp(1-kmh/Math.max(gearTop,1),.24,1);
+  const acceleration=gas&&!state.wrecked?15.5*load:0;
+  const drag=gas?.24:1.15;
+  const braking=stop?28:0;
+  state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,43.5);
+  const rpmTarget=gas?Math.min(11800,2200+(state.speed/Math.max(gearTop/3.6,1))*8200):Math.max(1650,1850+state.speed*42);
   state.rpm=THREE.MathUtils.damp(state.rpm,rpmTarget,gas?5.5:3.2,dt);
   const steerStrength=.30+state.speed*.019;
   state.heading+=steer*steerStrength*dt;
@@ -581,7 +586,7 @@ function update(dt) {
   }
   if(world.police) {
     const cop=world.police, gap=cop.position.z-bike.position.z;
-    const chaseSpeed=THREE.MathUtils.clamp(state.speed+5.5,11,34);
+    const chaseSpeed=THREE.MathUtils.clamp(state.speed+12,16,48);
     cop.position.z-=chaseSpeed*dt;
     cop.position.x=THREE.MathUtils.damp(cop.position.x,THREE.MathUtils.clamp(bike.position.x*.72,-4.8,4.8),2.6,dt);
     for(const wheel of cop.userData.wheels||[]) wheel.rotation.x+=chaseSpeed*dt/.34;
