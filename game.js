@@ -7,7 +7,7 @@ const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
-let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
+let scene, camera, rearCamera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -106,25 +106,39 @@ function makeWheel(parent,z,isFront=false) {
   }
   // Alternating shoulder and centre knobs follow the circumference instead of floating around the tyre.
   const knobMat=mat(0x111410,1);
+  const knobGeo=new THREE.BoxGeometry(.05,.074,.052);
+  const knobs=new THREE.InstancedMesh(knobGeo,knobMat,108);
+  const knobDummy=new THREE.Object3D(); let knobIndex=0;
   for(let i=0;i<36;i++) {
     const a=i*Math.PI*2/36;
     for(const lane of [-.052,0,.052]) {
-      const shoulder=Math.abs(lane)>.04;
-      const knob=add(new THREE.BoxGeometry(shoulder?.052:.046,.074,.052),knobMat,wheel,lane,Math.sin(a)*.447,Math.cos(a)*.447);
-      knob.rotation.x=Math.PI/2-a; knob.rotation.y=lane*5;
+      knobDummy.position.set(lane,Math.sin(a)*.447,Math.cos(a)*.447);
+      knobDummy.rotation.set(Math.PI/2-a,lane*5,0);
+      knobDummy.updateMatrix(); knobs.setMatrixAt(knobIndex++,knobDummy.matrix);
     }
   }
-  // Aluminium rim, hub, 36 crossed spokes on both sides and proper axle hardware.
+  knobs.instanceMatrix.needsUpdate=true; wheel.add(knobs);
+  // Aluminium rim, hub and crossed spokes. Instancing keeps the wheel detailed without hundreds of draw calls.
   const rim=add(new THREE.TorusGeometry(.286,.018,8,64),M.chrome,wheel); rim.rotation.y=Math.PI/2;
   const hub=add(new THREE.CylinderGeometry(.067,.067,.19,24),M.metal,wheel); hub.rotation.z=Math.PI/2;
   const axle=add(new THREE.CylinderGeometry(.032,.032,.24,16),M.chrome,wheel); axle.rotation.z=Math.PI/2;
+  const spokeGeo=new THREE.CylinderGeometry(.0045,.0045,.31,5);
+  const spokes=new THREE.InstancedMesh(spokeGeo,M.chrome,wheel,36);
+  const spokeDummy=new THREE.Object3D(); let spokeIndex=0;
   for(let i=0;i<18;i++) {
     const a=i*Math.PI*2/18;
     for(const side of [-1,1]) {
       const x=side*.078, offset=(i%2?1:-1)*.035;
-      rod(wheel,[x,.0+Math.sin(a)*.282,Math.cos(a)*.282],[x+offset,Math.sin(a+Math.PI/18)*.065,Math.cos(a+Math.PI/18)*.065],.0045,M.chrome);
+      const A=new THREE.Vector3(x,Math.sin(a)*.282,Math.cos(a)*.282);
+      const B=new THREE.Vector3(x+offset,Math.sin(a+Math.PI/18)*.065,Math.cos(a+Math.PI/18)*.065);
+      const delta=B.clone().sub(A);
+      spokeDummy.position.copy(A.add(B).multiplyScalar(.5));
+      spokeDummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+      spokeDummy.scale.y=delta.length()/.31;
+      spokeDummy.updateMatrix(); spokes.setMatrixAt(spokeIndex++,spokeDummy.matrix);
     }
   }
+  spokes.instanceMatrix.needsUpdate=true; wheel.add(spokes);
   // Ventilated brake rotor and caliper on the left side.
   const disc=add(new THREE.CylinderGeometry(.225,.225,.012,48),M.chrome,wheel,-.105,0,0); disc.rotation.z=Math.PI/2;
   const inner=add(new THREE.TorusGeometry(.145,.009,6,48),M.metal,wheel,-.115,0,0); inner.rotation.y=Math.PI/2;
@@ -322,8 +336,9 @@ function makeWorld() {
   const sun=new THREE.DirectionalLight(0xffe6c8,2.1); sun.position.set(-28,42,-20); sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-38; sun.shadow.camera.right=38; sun.shadow.camera.top=42; sun.shadow.camera.bottom=-42; sun.shadow.normalBias=.035; scene.add(sun);
   const asphalt=mat(0x343a3b,1), sidewalk=mat(0x9b9b91,1), concrete=mat(0x777d7b,.95);
-  world.ground=add(new THREE.PlaneGeometry(220,520),mat(0x777d70,1),scene,0,-.17,-150); world.ground.rotation.x=-Math.PI/2;
+  world.ground=add(new THREE.PlaneGeometry(220,520),mat(0x777b78,1),scene,0,-.17,-150); world.ground.rotation.x=-Math.PI/2;
   world.road=add(new THREE.PlaneGeometry(20,520),asphalt,scene,0,-.105,-150); world.road.rotation.x=-Math.PI/2;
+  // A clearly readable urban avenue: neutral concrete, asphalt and broad sidewalks.
   // Broad avenue, sidewalks, curbs and broken lane markings.
   for(const x of [-11.2,11.2]) {
     const walk=add(new THREE.PlaneGeometry(4.2,520),sidewalk,scene,x,-.07,-150); walk.rotation.x=-Math.PI/2; world.cityStatics.push(walk);
@@ -335,10 +350,10 @@ function makeWorld() {
   }
   const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150); world.cityStatics.push(centerLine);
   // Street furniture and a dense, varied block of mid-rise buildings.
-  for(let i=0;i<34;i++) {
-    const z=42-i*14.5;
+  for(let i=0;i<42;i++) {
+    const z=52-i*12.5;
     for(const side of [-1,1]) {
-      const width=8+((i*7+side*3)%5)*1.5, height=10+((i*11+side*7)%8)*2.1, depth=10+((i*5)%5)*1.7;
+      const width=9+((i*7+side*3)%5)*1.8, height=13+((i*11+side*7)%8)*2.4, depth=11+((i*5)%5)*1.9;
       makeBuilding(side*(14+width/2),z,width,height,depth,i+(side>0?3:0));
       const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,0,z-4);
       rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
@@ -359,7 +374,7 @@ function makeWorld() {
     world.traffic.push(car);
     world.obstacles.push({object:car,radius:1.55,type:'traffic'});
   }
-  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,0,16); world.police=police;
+  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,0,13); world.police=police;
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
     const x=(i-11)*15, h=22+(i*17%7)*4;
@@ -584,21 +599,30 @@ function update(dt) {
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
   const targetFov=62+speedBlend*5; const oldFov=camera.fov; camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,2.4,dt); if(Math.abs(camera.fov-oldFov)>.015) camera.updateProjectionMatrix();
   camera.lookAt(bike.position.x,1.18+bike.position.y,bike.position.z-3.8);
+  rearCamera.position.set(bike.position.x,3.05+bike.position.y,bike.position.z-1.0);
+  rearCamera.lookAt(bike.position.x,1.05+bike.position.y,bike.position.z+24);
   updateAudio();
 }
 function animate() {
   requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),.04);
   if(state.started&&!state.paused) update(dt);
   renderer.render(scene,camera);
+  if(state.started) {
+    const w=innerWidth,h=innerHeight,mw=Math.min(236,w*.30),mh=mw*.39,top=92,x=w-mw-18,y=h-top-mh;
+    renderer.autoClear=false; renderer.clearDepth(); renderer.setScissorTest(true);
+    renderer.setViewport(x,y,mw,mh); renderer.setScissor(x,y,mw,mh); renderer.render(scene,rearCamera);
+    renderer.setScissorTest(false); renderer.setViewport(0,0,w,h); renderer.autoClear=true;
+  }
 }
 function init() {
   try {
-    scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350);
+    scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350); rearCamera=new THREE.PerspectiveCamera(76,2.6,.1,100);
     camera.position.set(0,4.2,7.8);
-    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
-    renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.02;
+    const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
+    renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:false,powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,compact?1:1.25)); renderer.setSize(innerWidth,innerHeight);
+    renderer.shadowMap.enabled=false; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.02;
     root.appendChild(renderer.domElement); makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
     $('loading').classList.add('done'); setTimeout(()=>$('loading')?.remove(),450); animate();
   } catch(error) { console.error(error); $('loading')?.classList.add('done'); $('error')?.classList.remove('hidden'); }
