@@ -380,15 +380,44 @@ function updateAudio() {
   engineOsc.frequency.setTargetAtTime(32+state.rpm/60*2.25,now,.055);
   engineGain.gain.setTargetAtTime(active ? 0.022+state.rpm/110000 : 0,now,.09);
 }
+let deferredInstallPrompt=null;
+addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault(); deferredInstallPrompt=event;
+  const button=$('installBtn'); if(button) button.hidden=false;
+});
+addEventListener('appinstalled',()=>{
+  deferredInstallPrompt=null;
+  const button=$('installBtn'); if(button) button.hidden=true;
+});
 function bind() {
   addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
   $('startBtn').onclick=()=>{state.started=true;initAudio();audioContext?.resume();$('intro').classList.add('out');$('pauseBtn').classList.remove('hidden');updateAudio();};
   $('pauseBtn').onclick=togglePause; $('resumeBtn').onclick=togglePause;
+  const installButton=$('installBtn');
+  const installHelp=$('installHelp');
+  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream;
+  if(installButton){
+    if(isIOS) installButton.hidden=false;
+    installButton.onclick=async()=>{
+      if(deferredInstallPrompt){
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt=null; installButton.hidden=true;
+      }else{
+        $('installHelpText').textContent=isIOS
+          ? 'В Safari нажми «Поделиться», затем «На экран Домой» и подтверди добавление. После этого EfrKews Moto будет запускаться отдельно, как приложение.'
+          : 'Открой меню браузера (⋮) и выбери «Установить приложение» или «Добавить на главный экран». Название пункта зависит от браузера.';
+        installHelp.classList.remove('hidden');
+      }
+    };
+  }
+  $('installHelpClose').onclick=()=>installHelp.classList.add('hidden');
   $('fullscreenBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
   const soundButton=$('soundBtn'); if(soundButton) soundButton.onclick=()=>{state.sound=!state.sound;initAudio();audioContext?.resume();soundButton.classList.toggle('active',state.sound);updateAudio();};
   addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='escape'&&state.started)togglePause();keys[k]=true;});
   addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
-  document.querySelectorAll('[data-trick]').forEach(button=>{const code=button.dataset.trick;const down=e=>{e.preventDefault();keys[code]=true;};const up=e=>{e.preventDefault();keys[code]=false;};button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',up);});
+  addEventListener('blur',()=>{for(const key of Object.keys(touch))touch[key]=false;for(const key of Object.keys(keys))keys[key]=false;});
+  document.querySelectorAll('[data-trick]').forEach(button=>{const code=button.dataset.trick;const down=e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);keys[code]=true;};const up=e=>{e.preventDefault();keys[code]=false;};button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',up);});
   document.querySelectorAll('[data-control]').forEach(button=>{
     const key=button.dataset.control;
     const down=e=>{e.preventDefault();touch[key]=true;button.setPointerCapture?.(e.pointerId);};
