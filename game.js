@@ -156,7 +156,8 @@ function makeBike() {
   const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
   makeRider(chassis);
-  bike.position.set(0,0,0);\n}
+  bike.position.set(0,0,0);
+}
 function makeTree(x,z,scale=1) {
   const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z); group.scale.setScalar(scale);
   add(new THREE.CylinderGeometry(.16,.23,2.8,7),M.bark,group,0,1.4,0);
