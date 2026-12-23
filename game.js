@@ -5,9 +5,9 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], ramps:[], ground:null, road:null, marks:[] };
+const world = { trees:[], rocks:[], obstacles:[], ramps:[], ground:null, road:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0 };
-let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, engineOsc, engineGain, audioContext;
+let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -95,7 +95,7 @@ function makeNumberTexture() {
 }
 function makeWheel(parent,z,isFront=false) {
   const group=new THREE.Group(); parent.add(group); group.position.z=z;
-  const wheel=new THREE.Group(); group.add(wheel); group.position.y=.405;
+  const wheel=new THREE.Group(); group.add(wheel);
   // Proper motocross tyre: rounded carcass, sidewalls and individually modelled tread blocks.
   const tire=add(new THREE.TorusGeometry(.365,.105,18,72),M.rubber,wheel); tire.rotation.y=Math.PI/2;
   const sidewallMat=mat(0x252823,.98);
@@ -203,7 +203,7 @@ function makeBike() {
   const frontFender=box(chassis,.38,.07,.70,M.red,0,.91,-.86); frontFender.rotation.x=-.16;
   const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
-  makeRider(chassis);
+  riderModel=makeRider(chassis);
   bike.position.set(0,0,0);
 }
 function makeTree(x,z,scale=1) {
@@ -216,7 +216,7 @@ function makeTree(x,z,scale=1) {
     for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+tier*.47;rod(group,[Math.cos(ang)*.12,y-.22,Math.sin(ang)*.12],[Math.cos(ang)*radius*.78,y-.52,Math.sin(ang)*radius*.78],.07,M.leaf);}
   }
   for(let j=0;j<4;j++){const ang=j*Math.PI/2+.4;rod(group,[Math.cos(ang)*.12,.16,Math.sin(ang)*.12],[Math.cos(ang)*.62,.055,Math.sin(ang)*.62],.075,M.bark);}
-  world.trees.push(group);
+  world.trees.push(group); world.obstacles.push({object:group,radius:.52*scale,type:'tree'});
 }
 function makeSurfaceTexture(base, count, seed, isRoad=false) {
   const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=512;
@@ -281,7 +281,7 @@ function makeWorld() {
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
   for(let i=0;i<70;i++) {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
-    if(Math.abs(x)>4.8) { const rock=add(new THREE.DodecahedronGeometry(.22+Math.random()*.48,0),M.dirt,scene,x,.15,z); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); }
+    if(Math.abs(x)>4.8) { const size=.22+Math.random()*.48; const rock=add(new THREE.DodecahedronGeometry(size,1),M.dirt,scene,x,size*.62,z); rock.scale.set(1.05,.78,.92); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); world.obstacles.push({object:rock,radius:size*.92+.38,type:'rock'}); }
   }
   const sky=add(new THREE.SphereGeometry(180,32,20),new THREE.MeshBasicMaterial({color:0x9eae91,side:THREE.BackSide}),scene,0,0,0); sky.renderOrder=-1;
   // Distant layered forest silhouettes soften the horizon and add depth.
@@ -353,8 +353,45 @@ function update(dt) {
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading;
   bike.rotation.z=state.lean; bike.rotation.x=state.airborne?state.trickSpin:THREE.MathUtils.damp(bike.rotation.x,0,8,dt);
-  bike.position.x+=Math.sin(state.heading)*state.speed*dt*.52;
-  bike.position.z-=Math.cos(state.heading)*state.speed*dt;
+  const previousX=bike.position.x, previousZ=bike.position.z;
+  const travelX=Math.sin(state.heading)*state.speed*dt*.52;
+  const travelZ=-Math.cos(state.heading)*state.speed*dt;
+  const nextX=THREE.MathUtils.clamp(previousX+travelX,-17,17), nextZ=previousZ+travelZ;
+  // Swept-circle collision: test the entire frame movement, not only the final point.
+  // This prevents tunnelling through tree trunks at high speed.
+  let impact=null, impactT=1, impactPoint=null;
+  if(state.collisionLock<=0 && !state.wrecked) {
+    const sx=previousX, sz=previousZ, dx=nextX-sx, dz=nextZ-sz, len2=dx*dx+dz*dz;
+    for(const obstacle of world.obstacles) {
+      const o=obstacle.object, ox=o.position.x, oz=o.position.z-bike.position.y*0;
+      const t=len2>1e-8?THREE.MathUtils.clamp(((ox-sx)*dx+(oz-sz)*dz)/len2,0,1):0;
+      const px=sx+dx*t, pz=sz+dz*t, minDist=obstacle.radius+.64;
+      const ddx=px-ox, ddz=pz-oz;
+      if(ddx*ddx+ddz*ddz<minDist*minDist && t<impactT) { impact=obstacle; impactT=t; impactPoint={x:ox,z:oz,r:minDist,px,pz}; }
+    }
+  }
+  if(impact) {
+    const impactSpeed=state.speed, impactKmh=impactSpeed*3.6;
+    const damage=impactKmh>4?THREE.MathUtils.clamp(Math.round(Math.pow(impactKmh/24,1.42)*9),1,82):0;
+    state.health=Math.max(0,state.health-damage);
+    const normal=new THREE.Vector3(impactPoint.px-impactPoint.x,0,impactPoint.pz-impactPoint.z);
+    if(normal.lengthSq()<1e-5) normal.set(-travelX,0,-travelZ);
+    if(normal.lengthSq()<1e-5) normal.set(0,0,1);
+    normal.normalize();
+    bike.position.x=impactPoint.x+normal.x*(impactPoint.r+.035);
+    bike.position.z=impactPoint.z+normal.z*(impactPoint.r+.035);
+    // Retain a small tangential slide at low impact; high-speed hits nearly stop the bike.
+    const severity=THREE.MathUtils.clamp(impactKmh/75,0,1);
+    state.speed*=1-severity*.94;
+    state.heading+=THREE.MathUtils.clamp(normal.x*.22,-.22,.22)*severity;
+    state.lean=normal.x*.55;
+    state.collisionLock=.32+severity*.48;
+    state.crashFlash=.3+severity*.3;
+    if(impactKmh>34) { state.verticalVelocity=Math.min(3.2,impactSpeed*.07); state.airborne=true; state.crashPose=1; }
+    if(state.health<=0) { state.wrecked=true; state.speed=0; state.crashPose=1; }
+  } else {
+    bike.position.x=nextX; bike.position.z=nextZ;
+  }
   bike.position.x=THREE.MathUtils.clamp(bike.position.x,-17,17);
 
   // Hit the face of each dirt kicker once per pass; speed determines the launch arc.
@@ -377,11 +414,11 @@ function update(dt) {
     if(!hit) for(const rock of world.rocks){const dx=bike.position.x-rock.position.x,dz=bike.position.z-rock.position.z,r=(rock.geometry.parameters?.radius||.35)+.72;if(Math.hypot(dx,dz)<r){hit={x:rock.position.x,z:rock.position.z};hitRadius=r;break;}}
     if(hit){const kmh=state.speed*3.6;const damage=kmh>1.2?THREE.MathUtils.clamp(Math.round(Math.pow(kmh/18,1.28)*7),2,68):0;state.health=Math.max(0,state.health-damage);state.speed*=kmh>55?.12:kmh>30?.24:kmh>1.2?.42:0;state.verticalVelocity=kmh>12?Math.max(state.verticalVelocity,Math.min(3.2,kmh*.035)):0;state.airborne=kmh>12;state.collisionLock=.72;const away=new THREE.Vector3(bike.position.x-hit.x,0,bike.position.z-hit.z).normalize();if(away.lengthSq()<.01)away.set(0,0,1);bike.position.x=hit.x+away.x*(hitRadius+.82);bike.position.z=hit.z+away.z*(hitRadius+.82);state.lean=away.x*.5;if(state.health<=0){state.wrecked=true;state.speed=0;}}
   }
-  if(state.airborne && state.trickTimer<=0){let t=keys['1']?'WHIP':keys['2']?'SUPERMAN':keys['3']?'BACKFLIP':'';if(t){state.trickName=t;state.trickTimer=1.25;state.trickValue=t==='BACKFLIP'?500:t==='SUPERMAN'?350:250;state.tricks+=state.trickValue;if(t==='BACKFLIP')state.trickSpin=0;if(t==='WHIP')state.lean=.72;}}
+  if(state.airborne && state.trickTimer<=0 && !state.crashPose){let t=keys['1']?'WHIP':keys['2']?'SUPERMAN':keys['3']?'BACKFLIP':'';if(t){state.trickName=t;state.trickTimer=1.25;state.trickValue=t==='BACKFLIP'?500:t==='SUPERMAN'?350:250;state.tricks+=state.trickValue;if(t==='BACKFLIP')state.trickSpin=0;if(t==='WHIP')state.lean=.72;}}
   if(state.trickTimer>0&&state.airborne&&state.trickName==='SUPERMAN')chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,-.48,7,dt);
   if(state.trickTimer>0&&state.airborne&&state.trickName==='BACKFLIP')state.trickSpin=Math.min(Math.PI*2,state.trickSpin+dt*Math.PI*2/0.82);
-  if(!state.airborne&&state.trickTimer<=0){state.trickName='';state.trickSpin=0;}
-  if(state.wrecked){state.speed=0;if(keys.r){bike.position.set(0,0,0);state.heading=0;state.health=100;state.wrecked=false;state.verticalVelocity=0;state.airborne=false;state.collisionLock=1.2;keys.r=false;}}
+  if(!state.airborne&&state.trickTimer<=0){state.trickName='';state.trickSpin=0;state.crashPose=0;}
+  if(state.wrecked){state.speed=0;if(keys.r){bike.position.set(0,0,0);state.heading=0;state.health=100;state.wrecked=false;state.verticalVelocity=0;state.airborne=false;state.crashPose=0;state.collisionLock=1.2;keys.r=false;}}
   // Independent sprung chassis with gravity, rebound and terrain chatter.
   const bump=Math.sin(state.distance*42)*.014+Math.sin(state.distance*13)*.022+Math.sin(state.distance*4.2)*.028;
   if(state.airborne || bike.position.y>0) {
@@ -397,6 +434,7 @@ function update(dt) {
   const suspensionTravel=state.airborne?0:state.suspension;
   chassis.position.y=suspensionTravel;
   chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,state.airborne?-.10:(gas?-.025:0),4.5,dt);
+  if(riderModel){riderModel.rotation.z=THREE.MathUtils.damp(riderModel.rotation.z,state.crashPose?-.72:0, state.crashPose?2.2:5,dt);riderModel.rotation.x=THREE.MathUtils.damp(riderModel.rotation.x,state.crashPose?.38:0,3.2,dt);}
   frontFork.position.y=suspensionTravel*.55;
   frontWheel.position.y=.405+suspensionTravel*.55;
   rearWheel.position.y=.405+suspensionTravel*.22;
@@ -415,6 +453,11 @@ function update(dt) {
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
+  // Keep the chase camera in front of nearby scenery instead of letting it sit inside trunks.
+  const camRay=new THREE.Vector3().subVectors(desired,new THREE.Vector3(bike.position.x,1.15+bike.position.y,bike.position.z));
+  const camLen=camRay.length(); camRay.normalize();
+  const cameraRaycaster=new THREE.Raycaster(new THREE.Vector3(bike.position.x,1.15+bike.position.y,bike.position.z),camRay,0,camLen);
+  const blockers=[]; for(const item of world.obstacles){if(item.type==='tree'){const p=item.object.position;const proxy={position:new THREE.Vector3(p.x,1.25,p.z),scale:new THREE.Vector3(1,1,1)};proxy.geometry=new THREE.SphereGeometry(item.radius+.3,8,6);proxy.material=M.bark;proxy.updateMatrixWorld=()=>{};}}
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
   camera.fov=THREE.MathUtils.damp(camera.fov,62+speedBlend*5,2.4,dt); camera.updateProjectionMatrix();
   camera.lookAt(bike.position.x,1.18+bike.position.y,bike.position.z-3.8);
