@@ -63,8 +63,15 @@ function makeBike() {
   box(chassis,.25,.055,.44,M.redDark,0,1.36,.34);
   // Front number plate with real 28 lettering texture.
   const plate=box(chassis,.43,.39,.075,M.red,0,1.49,-.66); plate.rotation.x=-.08;
-  const number=box(chassis,.335,.265,.012,new THREE.MeshStandardMaterial({map:makeNumberTexture(),roughness:.6}),0,1.50,-.704);
+  const numberTexture=makeNumberTexture();
+  const number=box(chassis,.335,.265,.012,new THREE.MeshStandardMaterial({map:numberTexture,roughness:.6}),0,1.50,-.704);
   number.rotation.x=-.08;
+  // Side number plates make the bike's #28 identity visible from the chase camera.
+  for(const side of [-1,1]) {
+    box(chassis,.055,.27,.48,M.white,side*.205,1.12,.03);
+    const sideDecal=add(new THREE.PlaneGeometry(.42,.235),new THREE.MeshStandardMaterial({map:numberTexture,roughness:.62,side:THREE.DoubleSide}),chassis,side*.236,1.12,.03);
+    sideDecal.rotation.y=side*Math.PI/2;
+  }
   // Engine block, cooling fins, clutch cover, exhaust and chain.
   const engine=add(new THREE.CylinderGeometry(.235,.255,.34,20),M.metal,chassis,0,.72,.09); engine.rotation.z=Math.PI/2;
   add(new THREE.CylinderGeometry(.16,.16,.035,20),M.chrome,chassis,.19,.72,.09).rotation.z=Math.PI/2;
@@ -127,7 +134,7 @@ function updateAudio() {
   if(!audioContext||!engineOsc) return;
   const now=audioContext.currentTime, active=state.started&&!state.paused&&state.sound;
   engineOsc.frequency.setTargetAtTime(42+state.speed*3.8,now,.08);
-  engineGain.gain.setTargetAtTime(active?.035:0,now,.12);
+  engineGain.gain.setTargetAtTime(active ? 0.035 : 0,now,.12);
 }
 function bind() {
   addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
@@ -167,6 +174,7 @@ function update(dt) {
   state.suspension=THREE.MathUtils.damp(state.suspension,bump+(braking?-.035:0),10,dt);
   chassis.position.y=state.suspension;
   frontFork.position.y=state.suspension*.45;
+  frontWheel.position.y=state.suspension*.45; rearWheel.position.y=state.suspension*.15;
   frontWheel.rotation.x-=state.speed*dt*2.45; rearWheel.rotation.x-=state.speed*dt*2.45;
   $('speed').textContent=Math.round(state.speed*3.6);
   $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
