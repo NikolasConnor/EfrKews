@@ -135,13 +135,35 @@ function makeTree(x,z,scale=1) {
   for(let i=0;i<3;i++) { const crown=add(new THREE.ConeGeometry(1.25-i*.18,2.3,7),i%2?M.leaf:M.leaf2,group,0,2.9+i*.78,0); crown.rotation.y=i*.8; }
   world.trees.push(group);
 }
+function makeSurfaceTexture(base, count, seed, isRoad=false) {
+  const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=512;
+  const ctx=canvas.getContext('2d'); ctx.fillStyle=base; ctx.fillRect(0,0,512,512);
+  let n=seed;
+  const rand=()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296;};
+  for(let i=0;i<count;i++) {
+    const x=rand()*512,y=rand()*512,r=isRoad?rand()*2.6+.35:rand()*4+.5;
+    const shade=Math.floor(rand()*48);
+    ctx.fillStyle=isRoad?`rgba(${shade+75},${shade+55},${shade+35},${rand()*.24})`:`rgba(${shade+55},${shade+75},${shade+40},${rand()*.2})`;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  if(isRoad) {
+    for(const x of [145,365]) {
+      ctx.strokeStyle='rgba(35,29,22,.14)'; ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(x,0); ctx.bezierCurveTo(x-22,150,x+18,350,x,512); ctx.stroke();
+    }
+  }
+  const texture=new THREE.CanvasTexture(canvas); texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.repeat.set(isRoad?2:18,isRoad?24:18); texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=8; return texture;
+}
 function makeWorld() {
   scene.background=new THREE.Color(0x9eae91); scene.fog=new THREE.Fog(0x9eae91,35,145);
-  scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,2.0));
-  const sun=new THREE.DirectionalLight(0xffdfb3,2.8); sun.position.set(-16,24,-12); sun.castShadow=true;
+  scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,1.65));
+  const sun=new THREE.DirectionalLight(0xffe2bd,3.1); sun.position.set(-16,24,-12); sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.00015; sun.shadow.normalBias=0.025; sun.shadow.camera.left=-28; sun.shadow.camera.right=28; sun.shadow.camera.top=28; sun.shadow.camera.bottom=-28; scene.add(sun);
-  world.ground=add(new THREE.PlaneGeometry(180,300),M.grass,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
-  world.road=add(new THREE.PlaneGeometry(7.2,300),M.dirt,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
+  const groundMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#536443',11500,17,false),roughness:1});
+  const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#725a40',9500,29,true),roughness:1});
+  world.ground=add(new THREE.PlaneGeometry(180,300),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
+  world.road=add(new THREE.PlaneGeometry(7.2,300,18,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
   for(let i=0;i<70;i++) {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
