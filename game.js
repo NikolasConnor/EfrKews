@@ -80,7 +80,7 @@ function makeWheel(parent,z,isFront=false) {
     for(const lane of [-.052,0,.052]) {
       const shoulder=Math.abs(lane)>.04;
       const knob=add(new THREE.BoxGeometry(shoulder?.052:.046,.074,.052),knobMat,wheel,lane,Math.sin(a)*.447,Math.cos(a)*.447);
-      knob.rotation.x=-a; knob.rotation.y=lane*5;
+      knob.rotation.x=Math.PI/2-a; knob.rotation.y=lane*5;
     }
   }
   // Aluminium rim, hub, 36 crossed spokes on both sides and proper axle hardware.
@@ -270,7 +270,7 @@ function update(dt) {
   chassis.position.y=state.suspension;
   frontFork.position.y=state.suspension*.45;
   frontWheel.position.y=state.suspension*.45; rearWheel.position.y=state.suspension*.15;
-  frontWheel.rotation.x-=state.speed*dt*2.45; rearWheel.rotation.x-=state.speed*dt*2.45;
+  // The bike travels toward -Z; positive X axle rotation rolls the tyre in that direction.\n  const wheelSpin=state.speed*dt/.47;\n  frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
   $('speed').textContent=Math.round(state.speed*3.6);
   $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
   // Move the terrain with the rider and recycle props to keep free riding endless.
