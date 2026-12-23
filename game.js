@@ -18,7 +18,7 @@ const M = {
 };
 function add(geo, material, parent, x=0, y=0, z=0) {
   const o = new THREE.Mesh(geo, material); o.position.set(x,y,z);
-  o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
+  o.castShadow = false; o.receiveShadow = false; parent.add(o); return o;
 }
 function box(parent,w,h,d,material,x,y,z) { return add(new THREE.BoxGeometry(w,h,d),material,parent,x,y,z); }
 function rod(parent,a,b,r,material,r2=r) {
@@ -212,7 +212,7 @@ function makeTree(x,z,scale=1) {
   for(let tier=0;tier<4;tier++) {
     const y=2.35+tier*.67, radius=1.42-tier*.22;
     const crown=add(new THREE.ConeGeometry(radius,2.05-tier*.12,9,3),tier%2?M.leaf:M.leaf2,group,0,y,0);
-    crown.rotation.y=tier*.43;
+    crown.rotation.y=tier*.43; crown.castShadow=true;
     for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+tier*.47;rod(group,[Math.cos(ang)*.12,y-.22,Math.sin(ang)*.12],[Math.cos(ang)*radius*.78,y-.52,Math.sin(ang)*radius*.78],.07,M.leaf);}
   }
   for(let j=0;j<4;j++){const ang=j*Math.PI/2+.4;rod(group,[Math.cos(ang)*.12,.16,Math.sin(ang)*.12],[Math.cos(ang)*.62,.055,Math.sin(ang)*.62],.075,M.bark);}
@@ -268,14 +268,15 @@ function makeRamp(z,x=0) {
 }
 
 function makeWorld() {
-  scene.background=new THREE.Color(0x9eae91); scene.fog=new THREE.Fog(0x9eae91,35,145);
-  scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,1.65));
-  const sun=new THREE.DirectionalLight(0xffe2bd,3.1); sun.position.set(-16,24,-12); sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.00015; sun.shadow.normalBias=0.025; sun.shadow.camera.left=-28; sun.shadow.camera.right=28; sun.shadow.camera.top=28; sun.shadow.camera.bottom=-28; scene.add(sun);
-  const groundMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#536443',11500,17,false),roughness:1});
-  const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#725a40',9500,29,true),roughness:1});
-  world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
-  world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
+  scene.background=new THREE.Color(0xaebba8); scene.fog=new THREE.Fog(0xaebba8,42,175);
+  scene.add(new THREE.HemisphereLight(0xdce7ee,0x514536,1.12));
+  const fill=new THREE.DirectionalLight(0xc5d7d0,.38); fill.position.set(18,10,14); scene.add(fill);
+  const sun=new THREE.DirectionalLight(0xffe8c9,2.35); sun.position.set(-16,24,-12); sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-0.00012; sun.shadow.normalBias=0.035; sun.shadow.radius=3; sun.shadow.camera.left=-22; sun.shadow.camera.right=22; sun.shadow.camera.top=22; sun.shadow.camera.bottom=-22; scene.add(sun);
+  const groundMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#596a49',18000,17,false),roughness:1});
+  const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#765d42',14500,29,true),roughness:1});
+  world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2; world.ground.receiveShadow=true;
+  world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2; world.road.receiveShadow=true;
   // Five spaced kickers give the free-ride route a readable rhythm and real airtime.
   [-34,-82,-132,-188,-246].forEach((z,i)=>makeRamp(z,(i%2===0?-.45:.45)));
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
@@ -283,7 +284,12 @@ function makeWorld() {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
     if(Math.abs(x)>4.8) { const size=.22+Math.random()*.48; const rock=add(new THREE.DodecahedronGeometry(size,1),M.dirt,scene,x,size*.62,z); rock.scale.set(1.05,.78,.92); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); world.obstacles.push({object:rock,radius:size*.92+.38,type:'rock'}); }
   }
-  const sky=add(new THREE.SphereGeometry(180,32,20),new THREE.MeshBasicMaterial({color:0x9eae91,side:THREE.BackSide}),scene,0,0,0); sky.renderOrder=-1;
+  const skyCanvas=document.createElement('canvas'); skyCanvas.width=32; skyCanvas.height=512;
+  const skyCtx=skyCanvas.getContext('2d'), skyGrad=skyCtx.createLinearGradient(0,0,0,512);
+  skyGrad.addColorStop(0,'#8299a0'); skyGrad.addColorStop(.42,'#b8c4b1'); skyGrad.addColorStop(.78,'#d4d0b2'); skyGrad.addColorStop(1,'#a4ad88');
+  skyCtx.fillStyle=skyGrad; skyCtx.fillRect(0,0,32,512);
+  const skyTexture=new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace=THREE.SRGBColorSpace;
+  const sky=add(new THREE.SphereGeometry(180,32,20),new THREE.MeshBasicMaterial({map:skyTexture,side:THREE.BackSide,depthWrite:false}),scene,0,0,0); sky.renderOrder=-1;
   // Distant layered forest silhouettes soften the horizon and add depth.
   for(let i=0;i<46;i++) {
     const x=(i-23)*7.5, z=-125-(i%5)*8, h=13+(i%7)*1.8;
@@ -408,12 +414,7 @@ function update(dt) {
     ramp.mesh.position.z=ramp.z;
   }
 
-  if(state.collisionLock<=0 && !state.wrecked) {
-    let hit=null, hitRadius=0;
-    for(const tree of world.trees){const dx=bike.position.x-tree.position.x,dz=bike.position.z-tree.position.z,r=1.05*tree.scale.x;if(Math.hypot(dx,dz)<r){hit={x:tree.position.x,z:tree.position.z};hitRadius=r;break;}}
-    if(!hit) for(const rock of world.rocks){const dx=bike.position.x-rock.position.x,dz=bike.position.z-rock.position.z,r=(rock.geometry.parameters?.radius||.35)+.72;if(Math.hypot(dx,dz)<r){hit={x:rock.position.x,z:rock.position.z};hitRadius=r;break;}}
-    if(hit){const kmh=state.speed*3.6;const damage=kmh>1.2?THREE.MathUtils.clamp(Math.round(Math.pow(kmh/18,1.28)*7),2,68):0;state.health=Math.max(0,state.health-damage);state.speed*=kmh>55?.12:kmh>30?.24:kmh>1.2?.42:0;state.verticalVelocity=kmh>12?Math.max(state.verticalVelocity,Math.min(3.2,kmh*.035)):0;state.airborne=kmh>12;state.collisionLock=.72;const away=new THREE.Vector3(bike.position.x-hit.x,0,bike.position.z-hit.z).normalize();if(away.lengthSq()<.01)away.set(0,0,1);bike.position.x=hit.x+away.x*(hitRadius+.82);bike.position.z=hit.z+away.z*(hitRadius+.82);state.lean=away.x*.5;if(state.health<=0){state.wrecked=true;state.speed=0;}}
-  }
+
   if(state.airborne && state.trickTimer<=0 && !state.crashPose){let t=keys['1']?'WHIP':keys['2']?'SUPERMAN':keys['3']?'BACKFLIP':'';if(t){state.trickName=t;state.trickTimer=1.25;state.trickValue=t==='BACKFLIP'?500:t==='SUPERMAN'?350:250;state.tricks+=state.trickValue;if(t==='BACKFLIP')state.trickSpin=0;if(t==='WHIP')state.lean=.72;}}
   if(state.trickTimer>0&&state.airborne&&state.trickName==='SUPERMAN')chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,-.48,7,dt);
   if(state.trickTimer>0&&state.airborne&&state.trickName==='BACKFLIP')state.trickSpin=Math.min(Math.PI*2,state.trickSpin+dt*Math.PI*2/0.82);
@@ -454,7 +455,7 @@ function update(dt) {
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
-  camera.fov=THREE.MathUtils.damp(camera.fov,62+speedBlend*5,2.4,dt); camera.updateProjectionMatrix();
+  const targetFov=62+speedBlend*5; const oldFov=camera.fov; camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,2.4,dt); if(Math.abs(camera.fov-oldFov)>.015) camera.updateProjectionMatrix();
   camera.lookAt(bike.position.x,1.18+bike.position.y,bike.position.z-3.8);
   updateAudio();
 }
@@ -468,9 +469,9 @@ function init() {
     scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350);
     camera.position.set(0,4.2,7.8);
     renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
     renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.02;
     root.appendChild(renderer.domElement); makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
     $('loading').classList.add('done'); setTimeout(()=>$('loading')?.remove(),450); animate();
   } catch(error) { console.error(error); $('loading')?.classList.add('done'); $('error')?.classList.remove('hidden'); }
