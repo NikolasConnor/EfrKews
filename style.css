@@ -47,3 +47,7 @@
 .rear-mirror{display:none;position:absolute;z-index:2;top:92px;right:18px;width:min(30vw,236px);aspect-ratio:2.56;border:1px solid rgba(240,238,229,.58);background:rgba(16,20,18,.2);box-shadow:0 8px 28px rgba(0,0,0,.28);pointer-events:none}
 .rear-mirror span{position:absolute;left:8px;top:7px;padding:4px 6px;background:rgba(16,20,18,.72);color:#f0eee5;font:800 8px Manrope;letter-spacing:.14em}
 @media(max-width:700px){.rear-mirror{top:72px;right:12px;width:min(29vw,154px)}}
+
+.rear-mirror{contain:layout paint;overflow:hidden}
+@media(max-width:900px){.rear-mirror{width:min(27vw,154px)}}
+.mobile-controls button{touch-action:none;-webkit-tap-highlight-color:transparent}
