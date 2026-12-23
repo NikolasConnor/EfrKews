@@ -314,6 +314,7 @@ function bind() {
   const soundButton=$('soundBtn'); if(soundButton) soundButton.onclick=()=>{state.sound=!state.sound;initAudio();audioContext?.resume();soundButton.classList.toggle('active',state.sound);updateAudio();};
   addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='escape'&&state.started)togglePause();keys[k]=true;});
   addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+  document.querySelectorAll('[data-trick]').forEach(button=>{const code=button.dataset.trick;const down=e=>{e.preventDefault();keys[code]=true;};const up=e=>{e.preventDefault();keys[code]=false;};button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('lostpointercapture',up);});
   document.querySelectorAll('[data-control]').forEach(button=>{
     const key=button.dataset.control;
     const down=e=>{e.preventDefault();touch[key]=true;button.setPointerCapture?.(e.pointerId);};
@@ -347,6 +348,7 @@ function update(dt) {
   state.rpm=THREE.MathUtils.damp(state.rpm,rpmTarget,gas?5.5:3.2,dt);
   const steerStrength=.30+state.speed*.019;
   state.heading+=steer*steerStrength*dt;
+  if(state.airborne&&(keys.q||keys.e)) state.trickSpin=THREE.MathUtils.clamp(state.trickSpin+(keys.q?-1:1)*dt*4,-Math.PI*2,Math.PI*2);
   state.lean=THREE.MathUtils.damp(state.lean,-steer*(.20+state.speed*.0065),5.2,dt);
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading;
