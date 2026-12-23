@@ -34,19 +34,46 @@ function makeNumberTexture() {
   c.fillStyle='#18201d'; c.font='900 236px Arial'; c.textAlign='center'; c.textBaseline='middle'; c.fillText('28',256,169);
   const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace; return texture;
 }
-function makeWheel(parent,z) {
+function makeWheel(parent,z,isFront=false) {
   const group=new THREE.Group(); parent.add(group); group.position.z=z;
-  const tire=add(new THREE.TorusGeometry(.405,.09,10,28),M.rubber,group,0,.405,0); tire.rotation.y=Math.PI/2;
-  const hub=add(new THREE.CylinderGeometry(.105,.105,.15,16),M.chrome,group,0,.405,0); hub.rotation.z=Math.PI/2;
-  const rim=add(new THREE.TorusGeometry(.30,.022,6,24),M.metal,group,0,.405,0); rim.rotation.y=Math.PI/2;
-  for(let i=0;i<14;i++){
-    const a=i*Math.PI/7;
-    rod(group,[-.055,.405+Math.sin(a)*.29,Math.cos(a)*.29],[.055,.405-Math.sin(a)*.29,-Math.cos(a)*.29],.008,M.chrome);
+  const wheel=new THREE.Group(); group.add(wheel); wheel.position.y=.405;
+  // Proper motocross tyre: rounded carcass, sidewalls and individually modelled tread blocks.
+  const tire=add(new THREE.TorusGeometry(.365,.105,18,72),M.rubber,wheel); tire.rotation.y=Math.PI/2;
+  const sidewallMat=mat(0x252823,.98);
+  for(const side of [-1,1]) {
+    const sidewall=add(new THREE.TorusGeometry(.365,.012,8,64),sidewallMat,wheel,side*.094,0,0);
+    sidewall.rotation.y=Math.PI/2;
+    const bead=add(new THREE.TorusGeometry(.315,.009,6,64),M.chrome,wheel,side*.102,0,0); bead.rotation.y=Math.PI/2;
   }
-  for(let i=0;i<16;i++){
-    const a=i*Math.PI/8, lug=add(new THREE.BoxGeometry(.045,.025,.13),M.rubber,group,0,.405+Math.sin(a)*.44,Math.cos(a)*.44);
-    lug.rotation.x=-a;
+  // Alternating shoulder and centre knobs follow the circumference instead of floating around the tyre.
+  const knobMat=mat(0x111410,1);
+  for(let i=0;i<36;i++) {
+    const a=i*Math.PI*2/36;
+    for(const lane of [-.052,0,.052]) {
+      const shoulder=Math.abs(lane)>.04;
+      const knob=add(new THREE.BoxGeometry(shoulder?.052:.046,.074,.052),knobMat,wheel,lane,Math.sin(a)*.447,Math.cos(a)*.447);
+      knob.rotation.x=-a; knob.rotation.y=lane*5;
+    }
   }
+  // Aluminium rim, hub, 36 crossed spokes on both sides and proper axle hardware.
+  const rim=add(new THREE.TorusGeometry(.286,.018,8,64),M.chrome,wheel); rim.rotation.y=Math.PI/2;
+  const hub=add(new THREE.CylinderGeometry(.067,.067,.19,24),M.metal,wheel); hub.rotation.z=Math.PI/2;
+  const axle=add(new THREE.CylinderGeometry(.032,.032,.24,16),M.chrome,wheel); axle.rotation.z=Math.PI/2;
+  for(let i=0;i<18;i++) {
+    const a=i*Math.PI*2/18;
+    for(const side of [-1,1]) {
+      const x=side*.078, offset=(i%2?1:-1)*.035;
+      rod(wheel,[x,.0+Math.sin(a)*.282,Math.cos(a)*.282],[x+offset,Math.sin(a+Math.PI/18)*.065,Math.cos(a+Math.PI/18)*.065],.0045,M.chrome);
+    }
+  }
+  // Ventilated brake rotor and caliper on the left side.
+  const disc=add(new THREE.CylinderGeometry(.225,.225,.012,48),M.chrome,wheel,-.105,0,0); disc.rotation.z=Math.PI/2;
+  const inner=add(new THREE.TorusGeometry(.145,.009,6,48),M.metal,wheel,-.115,0,0); inner.rotation.y=Math.PI/2;
+  for(let i=0;i<16;i++) {
+    const a=i*Math.PI/8;
+    add(new THREE.SphereGeometry(.009,6,6),M.black,wheel,-.114,Math.sin(a)*.185,Math.cos(a)*.185);
+  }
+  box(wheel,.055,.12,.08,M.black,-.17,.13,.15);
   return group;
 }
 function makeBike() {
@@ -99,7 +126,7 @@ function makeBike() {
   box(chassis,.26,.20,.045,M.glass,0,1.36,-.755);
   const frontFender=box(chassis,.38,.07,.70,M.red,0,.91,-.86); frontFender.rotation.x=-.16;
   const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
-  frontWheel=makeWheel(chassis,-.73); rearWheel=makeWheel(chassis,.72);
+  frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
   bike.position.set(0,0,0);
 }
 function makeTree(x,z,scale=1) {
@@ -112,7 +139,7 @@ function makeWorld() {
   scene.background=new THREE.Color(0x9eae91); scene.fog=new THREE.Fog(0x9eae91,35,145);
   scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,2.0));
   const sun=new THREE.DirectionalLight(0xffdfb3,2.8); sun.position.set(-16,24,-12); sun.castShadow=true;
-  sun.shadow.mapSize.set(1536,1536); sun.shadow.camera.left=-28; sun.shadow.camera.right=28; sun.shadow.camera.top=28; sun.shadow.camera.bottom=-28; scene.add(sun);
+  sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.00015; sun.shadow.normalBias=0.025; sun.shadow.camera.left=-28; sun.shadow.camera.right=28; sun.shadow.camera.top=28; sun.shadow.camera.bottom=-28; scene.add(sun);
   world.ground=add(new THREE.PlaneGeometry(180,300),M.grass,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
   world.road=add(new THREE.PlaneGeometry(7.2,300),M.dirt,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
@@ -197,8 +224,8 @@ function init() {
     scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350);
     camera.position.set(0,4.2,7.8);
     renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
-    renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+    renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12;
     root.appendChild(renderer.domElement); makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
     $('loading').classList.add('done'); setTimeout(()=>$('loading')?.remove(),450); animate();
