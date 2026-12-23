@@ -5,7 +5,7 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], police:null, ground:null, road:null, grass:null, marks:[] };
+const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -326,14 +326,14 @@ function makeWorld() {
   world.road=add(new THREE.PlaneGeometry(20,520),asphalt,scene,0,-.105,-150); world.road.rotation.x=-Math.PI/2;
   // Broad avenue, sidewalks, curbs and broken lane markings.
   for(const x of [-11.2,11.2]) {
-    const walk=add(new THREE.PlaneGeometry(4.2,520),sidewalk,scene,x,-.07,-150); walk.rotation.x=-Math.PI/2;
-    box(scene, .28,.22,520,concrete,x<0?-9.05:9.05,.02,-150);
+    const walk=add(new THREE.PlaneGeometry(4.2,520),sidewalk,scene,x,-.07,-150); walk.rotation.x=-Math.PI/2; world.cityStatics.push(walk);
+    world.cityStatics.push(box(scene,.28,.22,520,concrete,x<0?-9.05:9.05,.02,-150));
   }
   const lineMat=mat(0xd8d4bf,.85);
   for(const x of [-3.35,3.35]) for(let z=70;z>-420;z-=13) {
-    const dash=box(scene,.12,.018,5.6,lineMat,x,-.085,z);
+    const dash=box(scene,.12,.018,5.6,lineMat,x,-.085,z); world.cityStatics.push(dash);
   }
-  const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150);
+  const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150); world.cityStatics.push(centerLine);
   // Street furniture and a dense, varied block of mid-rise buildings.
   for(let i=0;i<34;i++) {
     const z=42-i*14.5;
@@ -546,6 +546,10 @@ function update(dt) {
   world.ground.position.z=bike.position.z-150; world.road.position.z=bike.position.z-150;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
+  // Recycle the city block around the rider so the avenue is genuinely endless.
+  for(const building of world.buildings) if(building.position.z-bike.position.z>75) building.position.z-=493;
+  for(const pole of world.streetlights) if(pole.position.z-bike.position.z>75) pole.position.z-=493;
+  for(const item of world.cityStatics) item.position.z=bike.position.z-150;
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
