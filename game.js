@@ -251,7 +251,7 @@ function makeSurfaceTexture(base, count, seed, isRoad=false) {
   }
   const texture=new THREE.CanvasTexture(canvas); texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.repeat.set(isRoad?2:18,isRoad?24:18); texture.colorSpace=THREE.SRGBColorSpace;
-  texture.anisotropy=8; return texture;
+  texture.anisotropy=2; return texture;
 }
 function makeTerrainGeometry(width,depth,segmentsX,segmentsZ) {
   const geometry=new THREE.PlaneGeometry(width,depth,segmentsX,segmentsZ);
@@ -327,19 +327,10 @@ function makeFacadeTexture() {
 function makeBuilding(x,z,width,height,depth,index) {
   const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z);
   const palette=[0xaaa79c,0x8e9997,0xb7ad9a,0x777f7c,0xc0b9a9,0x777b79];
-  const facade=new THREE.MeshStandardMaterial({color:palette[index%palette.length],map:cityFacadeTexture,roughness:.92}), trim=mat(0x4c5553,.8), windowMat=mat(0x344c55,.28,.12);
-  const shell=box(group,width,height,depth,facade,0,height/2,0); shell.castShadow=true; shell.receiveShadow=true;
-  box(group,width+.12,.18,depth+.12,trim,0,.18,0);
-  const floors=Math.max(2,Math.floor(height/2.5)), cols=Math.max(2,Math.floor(width/1.65));
-  const winGeo=new THREE.BoxGeometry(.72,.92,.035);
-  const windows=new THREE.InstancedMesh(winGeo,windowMat,floors*cols*2);
-  const dummy=new THREE.Object3D(); let n=0;
-  for(let f=0;f<floors;f++) for(let c=0;c<cols;c++) for(const side of [-1,1]) {
-    dummy.position.set((c-(cols-1)/2)*1.48,1.45+f*2.35,side*(depth/2+.025));
-    dummy.updateMatrix(); windows.setMatrixAt(n++,dummy.matrix);
-  }
-  windows.count=n; windows.instanceMatrix.needsUpdate=true; group.add(windows);
-  // A darker recessed ground-floor shopfront and a projecting canopy.
+  const facade=new THREE.MeshStandardMaterial({color:palette[index%palette.length],map:cityFacadeTexture,roughness:.92});
+  const windowMat=mat(0x344c55,.28,.12);
+  // One textured shell replaces dozens of individually drawn facade windows.
+  box(group,width,height,depth,facade,0,height/2,0);
   box(group,width*.76,1.8,.07,windowMat,0,.95,depth/2+.055);
   box(group,width*.84,.12,.8,mat(index%2?0x9a4933:0x687d79,.8),0,2.0,depth/2+.38);
   world.buildings.push(group);
@@ -367,21 +358,23 @@ function makeWorld() {
   }
   const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150); world.cityStatics.push(centerLine);
   // Street furniture and a dense, varied block of mid-rise buildings.
-  for(let i=0;i<34;i++) {
-    const z=42-i*14.5;
+  for(let i=0;i<28;i++) {
+    const z=42-i*17.5;
     for(const side of [-1,1]) {
       const width=9+((i*7+side*3)%5)*1.8, height=13+((i*11+side*7)%8)*2.4, depth=11+((i*5)%5)*1.9;
       makeBuilding(side*(14+width/2),z,width,height,depth,i+(side>0?3:0));
-      const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,0,z-4);
-      rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
-      rod(pole,[0,5.3,0],[-side*.9,5.3,0],.06,mat(0x444b49,.65));
-      const lamp=add(new THREE.SphereGeometry(.19,12,10),mat(0xe6d6a5,.3),pole,-side*.9,5.22,0);
-      lamp.material.emissive=new THREE.Color(0x5b4822); world.streetlights.push(pole);
+      if(i%2===0) {
+        const pole=new THREE.Group(); scene.add(pole); pole.position.set(side*8.15,0,z-4);
+        rod(pole,[0,0,0],[0,5.3,0],.075,mat(0x444b49,.65));
+        rod(pole,[0,5.3,0],[-side*.9,5.3,0],.06,mat(0x444b49,.65));
+        const lamp=add(new THREE.SphereGeometry(.19,10,8),mat(0xe6d6a5,.3),pole,-side*.9,5.22,0);
+        lamp.material.emissive=new THREE.Color(0x5b4822); world.streetlights.push(pole);
+      }
     }
   }
   // Traffic flows toward the rider in the opposite lane; each car is recycled ahead.
   const trafficColors=[0x9aacae,0x5c6669,0xb5b0a1,0x334b50,0x7d3f32,0xc2c3bd,0x4b514d];
-  for(let i=0;i<10;i++) {
+  for(let i=0;i<7;i++) {
     const car=makeCar(trafficColors[i%trafficColors.length]);
     car.position.set(i%2===0?-5.7:5.7,.0,-24-i*27);
     car.rotation.y=Math.PI; // front faces toward the approaching player
@@ -492,7 +485,7 @@ function update(dt) {
   for(const car of world.traffic) {
     car.position.z+=car.userData.speed*dt;
     if(car.position.z-bike.position.z>20) {
-      car.position.z=bike.position.z-235-Math.random()*90;
+      car.position.z=bike.position.z-190-Math.random()*70;
       car.position.x=car.userData.lane;
     }
   }
