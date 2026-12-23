@@ -7,7 +7,7 @@ const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
-let scene, camera, rearCamera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
+let scene, camera, rearCamera, renderer, cityFacadeTexture, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -310,10 +310,24 @@ function makeCar(color=0x9ca5a5, police=false) {
   }
   return car;
 }
+function makeFacadeTexture() {
+  const canvas=document.createElement('canvas'); canvas.width=256; canvas.height=512;
+  const ctx=canvas.getContext('2d'); ctx.fillStyle='#a7a69d'; ctx.fillRect(0,0,256,512);
+  ctx.fillStyle='rgba(44,52,52,.16)';
+  for(let y=0;y<512;y+=64) ctx.fillRect(0,y,256,2);
+  for(let y=22;y<490;y+=58) for(let x=18;x<246;x+=46) {
+    ctx.fillStyle='#344b50'; ctx.fillRect(x,y,28,34);
+    ctx.fillStyle='rgba(207,218,211,.38)'; ctx.fillRect(x+3,y+3,4,28);
+    ctx.fillStyle='rgba(25,33,34,.55)'; ctx.fillRect(x,y+31,28,3);
+  }
+  const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.anisotropy=2; return texture;
+}
+
 function makeBuilding(x,z,width,height,depth,index) {
   const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z);
   const palette=[0xaaa79c,0x8e9997,0xb7ad9a,0x777f7c,0xc0b9a9,0x777b79];
-  const facade=mat(palette[index%palette.length],.92), trim=mat(0x4c5553,.8), windowMat=mat(0x344c55,.28,.12);
+  const facade=new THREE.MeshStandardMaterial({color:palette[index%palette.length],map:cityFacadeTexture,roughness:.92}), trim=mat(0x4c5553,.8), windowMat=mat(0x344c55,.28,.12);
   const shell=box(group,width,height,depth,facade,0,height/2,0); shell.castShadow=true; shell.receiveShadow=true;
   box(group,width+.12,.18,depth+.12,trim,0,.18,0);
   const floors=Math.max(2,Math.floor(height/2.5)), cols=Math.max(2,Math.floor(width/1.65));
@@ -335,7 +349,10 @@ function makeWorld() {
   scene.add(new THREE.HemisphereLight(0xdce7ed,0x55514b,1.35));
   const sun=new THREE.DirectionalLight(0xffe6c8,2.1); sun.position.set(-28,42,-20); sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-38; sun.shadow.camera.right=38; sun.shadow.camera.top=42; sun.shadow.camera.bottom=-42; sun.shadow.normalBias=.035; scene.add(sun);
-  const asphalt=mat(0x343a3b,1), sidewalk=mat(0x9b9b91,1), concrete=mat(0x777d7b,.95);
+  cityFacadeTexture=makeFacadeTexture();
+  const roadTexture=makeSurfaceTexture('#343a3b',2600,42,true);
+  const asphalt=new THREE.MeshStandardMaterial({color:0xffffff,map:roadTexture,roughness:1});
+  const sidewalk=mat(0x9b9b91,1), concrete=mat(0x777d7b,.95);
   world.ground=add(new THREE.PlaneGeometry(220,520),mat(0x777b78,1),scene,0,-.17,-150); world.ground.rotation.x=-Math.PI/2;
   world.road=add(new THREE.PlaneGeometry(20,520),asphalt,scene,0,-.105,-150); world.road.rotation.x=-Math.PI/2;
   // A clearly readable urban avenue: neutral concrete, asphalt and broad sidewalks.
@@ -350,8 +367,8 @@ function makeWorld() {
   }
   const centerLine=box(scene,.045,.02,520,mat(0x8d8a70,.9),0,-.085,-150); world.cityStatics.push(centerLine);
   // Street furniture and a dense, varied block of mid-rise buildings.
-  for(let i=0;i<42;i++) {
-    const z=52-i*12.5;
+  for(let i=0;i<34;i++) {
+    const z=42-i*14.5;
     for(const side of [-1,1]) {
       const width=9+((i*7+side*3)%5)*1.8, height=13+((i*11+side*7)%8)*2.4, depth=11+((i*5)%5)*1.9;
       makeBuilding(side*(14+width/2),z,width,height,depth,i+(side>0?3:0));
