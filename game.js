@@ -449,7 +449,7 @@ function makeWorld() {
     world.obstacles.push({object:car,radius:1.55,type:'traffic'});
   }
   for(const [z,x] of [[-55,-1.5],[-155,1.5],[-255,0],[-355,-1.5]]) makeRamp(z,x);
-  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,-.155,15); world.police=police;
+  const police=makeCar(0xe5e5df,true); scene.add(police); police.position.set(0,-.155,25); world.police=police;
   // Low-contrast distant skyline gives the avenue a readable urban horizon.
   for(let i=0;i<22;i++) {
     const x=(i-11)*15, h=22+(i*17%7)*4;
@@ -571,15 +571,15 @@ function update(dt) {
     cop.position.z-=chaseSpeed*dt;
     cop.position.x=THREE.MathUtils.damp(cop.position.x,THREE.MathUtils.clamp(bike.position.x*.72,-4.8,4.8),2.6,dt);
     for(const wheel of cop.userData.wheels||[]) wheel.rotation.x+=chaseSpeed*dt/.34;
-    if(gap<5.2) {
+    if(gap<11) {
       const hitSpeed=Math.max(0,chaseSpeed-state.speed);
       if(state.collisionLock<=0 && hitSpeed>2) {
         state.health=Math.max(0,state.health-Math.round(3+hitSpeed*1.4));
         state.speed*=.68; state.collisionLock=.9; state.crashFlash=.35;
-        cop.position.z=bike.position.z+10;
+        cop.position.z=bike.position.z+25;
       }
     }
-    if(gap>34) cop.position.z=bike.position.z+25;
+    if(gap>38) cop.position.z=bike.position.z+28;
     const flash=Math.sin(performance.now()*.018)>0;
     if(cop.userData.redLight) cop.userData.redLight.visible=flash;
     if(cop.userData.blueLight) cop.userData.blueLight.visible=!flash;
