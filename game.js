@@ -7,7 +7,7 @@ const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], sidewalks:[], laneDashes:null, dashPositions:[], intersections:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
-let scene, camera, rearCamera, renderer, cityFacadeTextures=[], sedanBodyGeometry, sedanCabinGeometry, bike, bikeShadow, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
+let scene, camera, rearCamera, renderer, cityFacadeTextures=[], sedanBodyGeometry, sedanCabinGeometry, bike, bikeShadow, rearMirrorNode, compactDevice=false, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
   red:mat(0xe84a2b,.52), redDark:mat(0x9f2e1e,.65), white:mat(0xe9e7dc,.5),
@@ -150,24 +150,37 @@ function makeWheel(parent,z,isFront=false) {
   box(wheel,.055,.12,.08,M.black,-.17,.11,.13);
   return group;
 }
+function makeBikeLiveryTexture() {
+  const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#e8e6dc';ctx.fillRect(0,0,512,256);
+  ctx.fillStyle='#d94329';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(190,0);ctx.lineTo(110,256);ctx.lineTo(0,256);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#202722';ctx.beginPath();ctx.moveTo(190,0);ctx.lineTo(260,0);ctx.lineTo(180,256);ctx.lineTo(110,256);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#b7b8ae';ctx.fillRect(270,0,8,256);
+  ctx.fillStyle='#202722';ctx.font='900 112px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('28',390,124);
+  ctx.fillStyle='#d94329';ctx.font='900 22px Arial';ctx.fillText('EFRKEWS',390,214);
+  ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(290,24,175,4);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=2;return texture;
+}
 function makeBike() {
   bike=new THREE.Group(); scene.add(bike);
   bikeShadow=add(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x101512,transparent:true,opacity:.25,depthWrite:false}),scene,0,-.095,0);
   bikeShadow.rotation.x=-Math.PI/2; bikeShadow.scale.set(.62,1.25,1);
   chassis=new THREE.Group(); bike.add(chassis);
+  const liveryMaterial=new THREE.MeshStandardMaterial({map:makeBikeLiveryTexture(),roughness:.58,metalness:.04});
   // Slim motocross frame and sculpted tank/seat instead of block-shaped body parts.
   box(chassis,.23,.13,.66,M.black,0,.83,.02);
   rod(chassis,[-.11,.88,-.35],[-.20,.69,.34],.035,M.metal);
   rod(chassis,[.11,.88,-.35],[.20,.69,.34],.035,M.metal);
   box(chassis,.34,.14,.31,M.white,0,1.02,.15);
-  const tank=add(new THREE.SphereGeometry(1,32,24),M.white,chassis,0,1.19,-.17);
+  const tank=add(new THREE.SphereGeometry(1,32,24),liveryMaterial,chassis,0,1.19,-.17);
   tank.scale.set(.235,.17,.34); tank.rotation.x=-.12;
   const tankTop=add(new THREE.SphereGeometry(1,24,16),M.red,chassis,0,1.315,-.22);
   tankTop.scale.set(.17,.035,.23);
   for(const side of [-1,1]) {
-    const shroud=add(new THREE.SphereGeometry(1,24,16),M.red,chassis,side*.205,1.13,-.39);
+    const shroud=add(new THREE.SphereGeometry(1,24,16),liveryMaterial,chassis,side*.205,1.13,-.39);
     shroud.scale.set(.075,.135,.29); shroud.rotation.x=-.22;
-    const rearPanel=add(new THREE.SphereGeometry(1,20,14),M.white,chassis,side*.18,1.12,.34);
+    const rearPanel=add(new THREE.SphereGeometry(1,20,14),liveryMaterial,chassis,side*.18,1.12,.34);
     rearPanel.scale.set(.065,.105,.25); rearPanel.rotation.x=.12;
   }
   const seat=add(new THREE.CapsuleGeometry(.105,.38,5,16),M.black,chassis,0,1.31,.39);
@@ -217,8 +230,8 @@ function makeBike() {
     box(chassis,.08,.08,.26,M.red,s*.22,1.15,-.42);
   }
   box(chassis,.26,.20,.045,M.glass,0,1.36,-.755);
-  const frontFender=box(chassis,.38,.07,.70,M.red,0,.82,-.86); frontFender.rotation.x=-.16;
-  const rearFender=box(chassis,.37,.07,.67,M.white,0,.77,.79); rearFender.rotation.x=.08;
+  const frontFender=box(chassis,.38,.07,.70,liveryMaterial,0,.82,-.86); frontFender.rotation.x=-.16;
+  const rearFender=box(chassis,.37,.07,.67,liveryMaterial,0,.77,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
   frontWheel.position.y=.285; rearWheel.position.y=.265;
   riderModel=makeRider(chassis);
@@ -481,7 +494,7 @@ addEventListener('appinstalled',()=>{
   const button=$('installBtn'); if(button) button.hidden=true;
 });
 function bind() {
-  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();rearCamera.aspect=Math.min(236,innerWidth*.3)/Math.max(1,Math.min(236,innerWidth*.3)*.39);rearCamera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+  addEventListener('resize',()=>{compactDevice=matchMedia('(pointer:coarse)').matches||innerWidth<900;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();rearCamera.aspect=2.6;rearCamera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
   $('startBtn').onclick=()=>{state.started=true;initAudio();audioContext?.resume();$('intro').classList.add('out');$('pauseBtn').classList.remove('hidden');updateAudio();};
   $('pauseBtn').onclick=togglePause; $('resumeBtn').onclick=togglePause;
   const installButton=$('installBtn');
@@ -714,7 +727,7 @@ function animate() {
   frameCounter++; qualitySampleTime+=rawDelta; qualityFrames++;
   if(qualitySampleTime>=2.0) {
     const fps=qualityFrames/qualitySampleTime;
-    const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
+    const compact=compactDevice;
     const minRatio=compact ? .55 : .75, maxRatio=compact ? .85 : 1.15;
     const current=renderer.getPixelRatio(); let next=current;
     if(fps<38) next=Math.max(minRatio,current-.10);
@@ -722,8 +735,8 @@ function animate() {
     if(Math.abs(next-current)>.01){renderer.setPixelRatio(next);renderer.setSize(innerWidth,innerHeight,false);}
     qualitySampleTime=0; qualityFrames=0;
   }
-  const mirrorNode=document.querySelector('.rear-mirror'); if(mirrorNode) mirrorNode.style.display=state.started?'block':'none';
-  const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
+  if(rearMirrorNode) rearMirrorNode.style.display=state.started?'block':'none';
+  const compact=compactDevice;
   if(state.started && frameCounter%(compact ? 6 : 3)===0) {
     const w=innerWidth,h=innerHeight,mw=Math.min(compact ? 154 : 236,w*(compact ? .27 : .30)),mh=mw*.39,top=compact ? 72 : 92,x=w-mw-18,y=h-top-mh;
     renderer.autoClear=false; renderer.clearDepth(); renderer.setScissorTest(true);
@@ -735,14 +748,15 @@ function init() {
   try {
     scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350); rearCamera=new THREE.PerspectiveCamera(76,2.6,.1,100);
     camera.position.set(0,4.2,7.8);
-    const compact=matchMedia('(pointer:coarse)').matches||innerWidth<900;
+    compactDevice=matchMedia('(pointer:coarse)').matches||innerWidth<900;
+    const compact=compactDevice;
     renderer=new THREE.WebGLRenderer({antialias:!compact,alpha:false,powerPreference:'high-performance'});
     renderer.setPixelRatio(Math.min(devicePixelRatio,compact ? .85 : 1.15)); renderer.setSize(innerWidth,innerHeight);
     renderer.shadowMap.enabled=false; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.02;
     root.appendChild(renderer.domElement);
-    const mirror=document.createElement('div'); mirror.className='rear-mirror';
-    mirror.innerHTML='<span>REAR VIEW / PATROL</span>'; root.appendChild(mirror);
+    rearMirrorNode=document.createElement('div'); rearMirrorNode.className='rear-mirror';
+    rearMirrorNode.innerHTML='<span>REAR VIEW / PATROL</span>'; root.appendChild(rearMirrorNode);
     makeWorld(); makeBike(); bind(); camera.lookAt(0,1,0);
     $('loading').classList.add('done'); setTimeout(()=>$('loading')?.remove(),450); animate();
   } catch(error) { console.error(error); $('loading')?.classList.add('done'); $('error')?.classList.remove('hidden'); }
