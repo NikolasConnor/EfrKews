@@ -127,7 +127,9 @@ function makeBike() {
   const seatTrim=add(new THREE.CapsuleGeometry(.075,.35,4,12),M.redDark,chassis,0,1.365,.39);
   seatTrim.rotation.x=Math.PI/2;
   // Front number plate with real 28 lettering texture.
-  const plateShape=new THREE.Shape();\n  plateShape.moveTo(-.19,-.17); plateShape.lineTo(.19,-.17); plateShape.lineTo(.17,.14); plateShape.lineTo(.10,.19); plateShape.lineTo(-.10,.19); plateShape.lineTo(-.17,.14); plateShape.closePath();\n  add(new THREE.ShapeGeometry(plateShape),M.red,chassis,0,1.49,-.66);
+  const plateShape=new THREE.Shape();
+  plateShape.moveTo(-.19,-.17); plateShape.lineTo(.19,-.17); plateShape.lineTo(.17,.14); plateShape.lineTo(.10,.19); plateShape.lineTo(-.10,.19); plateShape.lineTo(-.17,.14); plateShape.closePath();
+  add(new THREE.ShapeGeometry(plateShape),M.red,chassis,0,1.49,-.66);
   const numberTexture=makeNumberTexture();
   const number=box(chassis,.335,.265,.012,new THREE.MeshStandardMaterial({map:numberTexture,roughness:.6}),0,1.50,-.704);
   number.rotation.x=-.08;
@@ -280,7 +282,9 @@ function update(dt) {
   chassis.position.y=state.suspension;
   frontFork.position.y=state.suspension*.45;
   frontWheel.position.y=state.suspension*.45; rearWheel.position.y=state.suspension*.15;
-  // The bike travels toward -Z; positive X axle rotation rolls the tyre in that direction.\n  const wheelSpin=state.speed*dt/.47;\n  frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
+  // The bike travels toward -Z; positive X axle rotation rolls the tyre in that direction.
+  const wheelSpin=state.speed*dt/.47;
+  frontWheel.rotation.x+=wheelSpin; rearWheel.rotation.x+=wheelSpin;
   $('speed').textContent=Math.round(state.speed*3.6);
   $('distance').innerHTML=state.distance.toFixed(2)+' <small>КМ</small>';
   // Move the terrain with the rider and recycle props to keep free riding endless.
