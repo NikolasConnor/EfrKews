@@ -5,7 +5,7 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], obstacles:[], ramps:[], ground:null, road:null, marks:[] };
+const world = { trees:[], rocks:[], obstacles:[], ramps:[], ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -204,6 +204,7 @@ function makeBike() {
   const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
   riderModel=makeRider(chassis);
+  bike.traverse(o=>{if(o.isMesh && o.geometry){o.geometry.computeBoundingSphere();o.castShadow=o.geometry.boundingSphere.radius>.13;}});
   bike.position.set(0,0,0);
 }
 function makeTree(x,z,scale=1) {
@@ -277,12 +278,34 @@ function makeWorld() {
   const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#765d42',14500,29,true),roughness:1});
   world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2; world.ground.receiveShadow=true;
   world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2; world.road.receiveShadow=true;
+  // Instanced ground cover: rich forest floor with only one additional draw call.
+  const grassGeo=new THREE.ConeGeometry(.026,.19,3,1);
+  const grassMat=new THREE.MeshStandardMaterial({color:0x82956a,roughness:1});
+  world.grass=new THREE.InstancedMesh(grassGeo,grassMat,2600);
+  world.grass.frustumCulled=false;
+  const grassDummy=new THREE.Object3D();
+  let grassSeed=93271;
+  const grassRand=()=>{grassSeed=(grassSeed*1664525+1013904223)>>>0;return grassSeed/4294967296;};
+  for(let i=0;i<2600;i++){
+    let x=(grassRand()-.5)*145;
+    if(Math.abs(x)<5.2)x+=(x<0?-1:1)*6.2;
+    const z=(grassRand()-.5)*285;
+    grassDummy.position.set(x,-.055,z);
+    grassDummy.rotation.set((grassRand()-.5)*.16,grassRand()*Math.PI*2,(grassRand()-.5)*.16);
+    const scale=.45+grassRand()*1.35;
+    grassDummy.scale.set(scale,scale,scale); grassDummy.updateMatrix();
+    world.grass.setMatrixAt(i,grassDummy.matrix);
+    world.grass.setColorAt(i,new THREE.Color(0x82966a).multiplyScalar(.72+grassRand()*.5));
+  }
+  world.grass.instanceMatrix.needsUpdate=true;
+  world.grass.position.set(0,-.10,-110);
+  scene.add(world.grass);
   // Five spaced kickers give the free-ride route a readable rhythm and real airtime.
   [-34,-82,-132,-188,-246].forEach((z,i)=>makeRamp(z,(i%2===0?-.45:.45)));
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
   for(let i=0;i<70;i++) {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
-    if(Math.abs(x)>4.8) { const size=.22+Math.random()*.48; const rock=add(new THREE.DodecahedronGeometry(size,1),M.dirt,scene,x,size*.62,z); rock.scale.set(1.05,.78,.92); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); world.obstacles.push({object:rock,radius:size*.92+.38,type:'rock'}); }
+    if(Math.abs(x)>4.8) { const size=.22+Math.random()*.48; const rock=add(new THREE.DodecahedronGeometry(size,1),M.dirt,scene,x,size*.62,z); rock.castShadow=true; rock.receiveShadow=true; rock.scale.set(1.05,.78,.92); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); world.obstacles.push({object:rock,radius:size*.92+.38,type:'rock'}); }
   }
   const skyCanvas=document.createElement('canvas'); skyCanvas.width=32; skyCanvas.height=512;
   const skyCtx=skyCanvas.getContext('2d'), skyGrad=skyCtx.createLinearGradient(0,0,0,512);
@@ -449,7 +472,7 @@ function update(dt) {
   const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
   const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'Q/E — ВРАЩЕНИЕ · 1/2/3 — ТРЮКИ';
 
-  world.ground.position.z=bike.position.z-110; world.road.position.z=bike.position.z-110;
+  world.ground.position.z=bike.position.z-110; world.road.position.z=bike.position.z-110; if(world.grass) world.grass.position.z=world.ground.position.z;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
