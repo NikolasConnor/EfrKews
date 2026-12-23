@@ -6,7 +6,7 @@ const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
 const world = { trees:[], rocks:[], ramps:[], ground:null, road:null, marks:[] };
-const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false };
+const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const M = {
@@ -208,8 +208,14 @@ function makeBike() {
 }
 function makeTree(x,z,scale=1) {
   const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z); group.scale.setScalar(scale);
-  add(new THREE.CylinderGeometry(.16,.23,2.8,7),M.bark,group,0,1.4,0);
-  for(let i=0;i<3;i++) { const crown=add(new THREE.ConeGeometry(1.25-i*.18,2.3,7),i%2?M.leaf:M.leaf2,group,0,2.9+i*.78,0); crown.rotation.y=i*.8; }
+  add(new THREE.CylinderGeometry(.19,.29,3.15,10),M.bark,group,0,1.57,0);
+  for(let tier=0;tier<4;tier++) {
+    const y=2.35+tier*.67, radius=1.42-tier*.22;
+    const crown=add(new THREE.ConeGeometry(radius,2.05-tier*.12,9,3),tier%2?M.leaf:M.leaf2,group,0,y,0);
+    crown.rotation.y=tier*.43;
+    for(let j=0;j<5;j++){const ang=j*Math.PI*2/5+tier*.47;rod(group,[Math.cos(ang)*.12,y-.22,Math.sin(ang)*.12],[Math.cos(ang)*radius*.78,y-.52,Math.sin(ang)*radius*.78],.07,M.leaf);}
+  }
+  for(let j=0;j<4;j++){const ang=j*Math.PI/2+.4;rod(group,[Math.cos(ang)*.12,.16,Math.sin(ang)*.12],[Math.cos(ang)*.62,.055,Math.sin(ang)*.62],.075,M.bark);}
   world.trees.push(group);
 }
 function makeSurfaceTexture(base, count, seed, isRoad=false) {
@@ -321,6 +327,7 @@ function togglePause() {
   $('pauseBtn').classList.toggle('hidden',state.paused); if(!state.paused) clock.getDelta(); updateAudio();
 }
 function update(dt) {
+  state.collisionLock=Math.max(0,state.collisionLock-dt); state.trickTimer=Math.max(0,state.trickTimer-dt);
   const gas=keys.w||keys.arrowup||touch.gas, stop=keys.s||keys.arrowdown||touch.brake;
   const left=keys.a||keys.arrowleft||touch.left, right=keys.d||keys.arrowright||touch.right;
   const steer=(right?1:0)-(left?1:0);
@@ -332,7 +339,7 @@ function update(dt) {
   state.gear=nextGear;
   const gearTop=[0,18,34,51,69,96][state.gear];
   const load=THREE.MathUtils.clamp(1-kmh/Math.max(gearTop,1),.12,1);
-  const acceleration=gas?8.6*load:0;
+  const acceleration=gas&&!state.wrecked?8.6*load:0;
   const drag=gas?.62:1.05;
   const braking=stop?23:0;
   state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,29.5);
@@ -343,7 +350,7 @@ function update(dt) {
   state.lean=THREE.MathUtils.damp(state.lean,-steer*(.20+state.speed*.0065),5.2,dt);
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading;
-  bike.rotation.z=state.lean;
+  bike.rotation.z=state.lean; bike.rotation.x=state.airborne?state.trickSpin:THREE.MathUtils.damp(bike.rotation.x,0,8,dt);
   bike.position.x+=Math.sin(state.heading)*state.speed*dt*.52;
   bike.position.z-=Math.cos(state.heading)*state.speed*dt;
   bike.position.x=THREE.MathUtils.clamp(bike.position.x,-17,17);
@@ -362,6 +369,16 @@ function update(dt) {
     ramp.mesh.position.z=ramp.z;
   }
 
+  if(state.collisionLock<=0 && !state.wrecked) {
+    let hit=null, hitRadius=0;
+    for(const tree of world.trees){const dx=bike.position.x-tree.position.x,dz=bike.position.z-tree.position.z,r=1.05*tree.scale.x;if(Math.hypot(dx,dz)<r){hit={x:tree.position.x,z:tree.position.z};hitRadius=r;break;}}
+    if(!hit) for(const rock of world.rocks){const dx=bike.position.x-rock.position.x,dz=bike.position.z-rock.position.z,r=(rock.geometry.parameters?.radius||.35)+.72;if(Math.hypot(dx,dz)<r){hit={x:rock.position.x,z:rock.position.z};hitRadius=r;break;}}
+    if(hit && state.speed>1.2){const kmh=state.speed*3.6;const damage=THREE.MathUtils.clamp(Math.round(Math.pow(kmh/18,1.28)*7),4,68);state.health=Math.max(0,state.health-damage);state.speed*=kmh>55?.12:kmh>30?.24:.42;state.verticalVelocity=Math.max(state.verticalVelocity,Math.min(3.2,kmh*.035));state.airborne=true;state.collisionLock=1.05;const away=new THREE.Vector3(bike.position.x-hit.x,0,bike.position.z-hit.z).normalize();bike.position.x+=away.x*(hitRadius+.25);bike.position.z+=away.z*(hitRadius+.25);state.lean=away.x*.5;if(state.health<=0){state.wrecked=true;state.speed=0;}}
+  }
+  if(state.airborne && state.trickTimer<=0){let t=keys['1']?'WHIP':keys['2']?'SUPERMAN':keys['3']?'BACKFLIP':'';if(t){state.trickName=t;state.trickTimer=1.25;state.trickValue=t==='BACKFLIP'?500:t==='SUPERMAN'?350:250;state.tricks+=state.trickValue;if(t==='BACKFLIP')state.trickSpin=Math.PI*2;if(t==='WHIP')state.lean=.72;}}
+  if(state.trickTimer>0&&state.airborne&&state.trickName==='SUPERMAN')chassis.rotation.x=THREE.MathUtils.damp(chassis.rotation.x,-.48,7,dt);
+  if(!state.airborne&&state.trickTimer<=0){state.trickName='';state.trickSpin=0;}
+  if(state.wrecked){state.speed=0;if(keys.r){bike.position.set(0,0,0);state.heading=0;state.health=100;state.wrecked=false;state.verticalVelocity=0;state.airborne=false;state.collisionLock=1.2;keys.r=false;}}
   // Independent sprung chassis with gravity, rebound and terrain chatter.
   const bump=Math.sin(state.distance*42)*.014+Math.sin(state.distance*13)*.022+Math.sin(state.distance*4.2)*.028;
   if(state.airborne || bike.position.y>0) {
@@ -388,7 +405,7 @@ function update(dt) {
   const gearNode=$('gear'); if(gearNode) gearNode.textContent=state.gear;
   const rpmNode=$('rpm'); if(rpmNode) rpmNode.textContent=Math.round(state.rpm/100)*100;
   const rpmFill=$('rpmFill'); if(rpmFill) rpmFill.style.width=(state.rpm/11000*100)+'%';
-  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.airborne?'AIRBORNE':'GROUND';
+  const airNode=$('airStatus'); if(airNode) airNode.textContent=state.wrecked?'WRECKED':state.airborne?'AIRBORNE':'GROUND'; const healthNode=$('health'); if(healthNode) healthNode.textContent=Math.round(state.health)+'%'; const healthFill=$('healthFill'); if(healthFill) healthFill.style.width=state.health+'%'; const trickNode=$('trickStatus'); if(trickNode) trickNode.textContent=state.wrecked?'РАЗБИТО · R — РЕМОНТ':state.trickTimer>0?state.trickName+' +'+state.trickValue:'Q/E — ВРАЩЕНИЕ · 1/2/3 — ТРЮКИ';
 
   world.ground.position.z=bike.position.z-110; world.road.position.z=bike.position.z-110;
   for(const tree of world.trees) if(tree.position.z-bike.position.z>24) tree.position.z-=315;
