@@ -5,7 +5,7 @@ const root = $('game');
 const keys = Object.create(null);
 const touch = { left:false, right:false, gas:false, brake:false };
 const clock = new THREE.Clock();
-const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], police:null, ground:null, road:null, grass:null, marks:[] };
+const world = { trees:[], rocks:[], obstacles:[], ramps:[], buildings:[], traffic:[], streetlights:[], cityStatics:[], cityZ:0, police:null, ground:null, road:null, grass:null, marks:[] };
 const state = { started:false, paused:false, speed:0, distance:0, heading:0, lean:0, suspension:0, verticalVelocity:0, airborne:false, rpm:1800, gear:1, rampLock:0, sound:false, health:100, collisionLock:0, wrecked:false, tricks:0, trickName:'', trickTimer:0, trickValue:0, trickSpin:0, crashPose:0, crashFlash:0 };
 let scene, camera, renderer, bike, chassis, frontWheel, rearWheel, frontFork, rearSwing, riderModel, engineOsc, engineGain, audioContext;
 const mat = (color, roughness=.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -549,7 +549,7 @@ function update(dt) {
   // Recycle the city block around the rider so the avenue is genuinely endless.
   for(const building of world.buildings) if(building.position.z-bike.position.z>75) building.position.z-=493;
   for(const pole of world.streetlights) if(pole.position.z-bike.position.z>75) pole.position.z-=493;
-  for(const item of world.cityStatics) item.position.z=bike.position.z-150;
+  const cityShift=bike.position.z-world.cityZ; for(const item of world.cityStatics) item.position.z+=cityShift; world.cityZ=bike.position.z;
   const speedBlend=THREE.MathUtils.clamp(state.speed/29.5,0,1);
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+speedBlend*.45+bike.position.y,bike.position.z+7.4+speedBlend*.9);
   camera.position.lerp(desired,1-Math.exp(-3.5*dt));
