@@ -27,6 +27,34 @@ function rod(parent,a,b,r,material,r2=r) {
   o.position.copy(A.add(B).multiplyScalar(.5));
   o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize()); return o;
 }
+function makeRider(parent) {
+  const rider=new THREE.Group(); parent.add(rider);
+  const suit=mat(0x242a25,.82), pants=mat(0x30342f,.9), boot=mat(0x171b18,.72), red=mat(0xd9472a,.55), helmet=mat(0xe9e7dc,.28), visor=mat(0x252d2b,.18,.25), glove=mat(0x171916,.8);
+  // Compact forward riding posture, positioned over the seat.
+  const pelvis=add(new THREE.SphereGeometry(.19,16,12),pants,rider,0,1.43,.27); pelvis.scale.set(1,.72,1.15);
+  const torso=add(new THREE.CapsuleGeometry(.205,.42,6,12),suit,rider,0,1.69,-.02); torso.rotation.x=-.48; torso.rotation.z=.04;
+  const chest=add(new THREE.BoxGeometry(.40,.28,.20),red,rider,0,1.77,-.10); chest.rotation.x=-.42;
+  // Protective back hump and shoulder armour.
+  const hump=add(new THREE.SphereGeometry(.19,12,10),suit,rider,0,1.91,.12); hump.scale.set(1,.7,.7);
+  for(const side of [-1,1]) {
+    add(new THREE.SphereGeometry(.105,12,10),red,rider,side*.235,1.77,-.08);
+    rod(rider,[side*.20,1.75,-.10],[side*.36,1.55,-.36],.075,suit,.09);
+    add(new THREE.SphereGeometry(.075,10,8),glove,rider,side*.37,1.52,-.38);
+    rod(rider,[side*.36,1.55,-.36],[side*.39,1.42,-.58],.035,glove);
+    // Bent legs grip the tank, with tall motocross boots.
+    rod(rider,[side*.13,1.43,.30],[side*.25,1.12,.05],.105,pants,.12);
+    rod(rider,[side*.25,1.12,.05],[side*.19,.82,.20],.085,boot,.10);
+    const bootToe=add(new THREE.BoxGeometry(.16,.12,.27),boot,rider,side*.19,.78,.10); bootToe.rotation.x=-.15;
+    box(rider,.12,.22,.10,red,side*.25,1.10,.06);
+  }
+  // Full-face motocross helmet, peak, goggles and chin guard.
+  const head=add(new THREE.SphereGeometry(.205,24,18),helmet,rider,0,2.08,-.24); head.scale.set(1,1.12,1.05);
+  const peak=add(new THREE.BoxGeometry(.43,.055,.25),red,rider,0,2.18,-.40); peak.rotation.x=-.14;
+  const goggles=add(new THREE.BoxGeometry(.31,.105,.045),visor,rider,0,2.12,-.425);
+  const chin=add(new THREE.BoxGeometry(.22,.11,.16),helmet,rider,0,1.96,-.39); chin.rotation.x=-.2;
+  const stripe=add(new THREE.BoxGeometry(.035,.28,.018),red,rider,0,2.08,-.445);
+  return rider;
+}
 function makeNumberTexture() {
   const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=320;
   const c=canvas.getContext('2d'); c.fillStyle='#e9e7dc'; c.fillRect(0,0,512,320);
@@ -127,8 +155,7 @@ function makeBike() {
   const frontFender=box(chassis,.38,.07,.70,M.red,0,.91,-.86); frontFender.rotation.x=-.16;
   const rearFender=box(chassis,.37,.07,.67,M.white,0,1.16,.79); rearFender.rotation.x=.08;
   frontWheel=makeWheel(chassis,-.73,true); rearWheel=makeWheel(chassis,.72,false);
-  bike.position.set(0,0,0);
-}
+  makeRider(chassis);\n  bike.position.set(0,0,0);\n}
 function makeTree(x,z,scale=1) {
   const group=new THREE.Group(); scene.add(group); group.position.set(x,0,z); group.scale.setScalar(scale);
   add(new THREE.CylinderGeometry(.16,.23,2.8,7),M.bark,group,0,1.4,0);
@@ -155,6 +182,16 @@ function makeSurfaceTexture(base, count, seed, isRoad=false) {
   texture.repeat.set(isRoad?2:18,isRoad?24:18); texture.colorSpace=THREE.SRGBColorSpace;
   texture.anisotropy=8; return texture;
 }
+function makeTerrainGeometry(width,depth,segmentsX,segmentsZ) {
+  const geometry=new THREE.PlaneGeometry(width,depth,segmentsX,segmentsZ);
+  const p=geometry.attributes.position;
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i), z=p.getY(i);
+    const r=Math.sin(x*.31+z*.045)*.10+Math.sin(z*.17-x*.13)*.055;
+    p.setZ(i,r);
+  }
+  geometry.computeVertexNormals(); return geometry;
+}
 function makeWorld() {
   scene.background=new THREE.Color(0x9eae91); scene.fog=new THREE.Fog(0x9eae91,35,145);
   scene.add(new THREE.HemisphereLight(0xe3ead9,0x554634,1.65));
@@ -162,14 +199,21 @@ function makeWorld() {
   sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.00015; sun.shadow.normalBias=0.025; sun.shadow.camera.left=-28; sun.shadow.camera.right=28; sun.shadow.camera.top=28; sun.shadow.camera.bottom=-28; scene.add(sun);
   const groundMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#536443',11500,17,false),roughness:1});
   const roadMat=new THREE.MeshStandardMaterial({map:makeSurfaceTexture('#725a40',9500,29,true),roughness:1});
-  world.ground=add(new THREE.PlaneGeometry(180,300),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
-  world.road=add(new THREE.PlaneGeometry(7.2,300,18,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
+  world.ground=add(makeTerrainGeometry(180,300,90,150),groundMat,scene,0,-.14,-110); world.ground.rotation.x=-Math.PI/2;
+  world.road=add(makeTerrainGeometry(7.2,300,28,180),roadMat,scene,0,-.09,-110); world.road.rotation.x=-Math.PI/2;
   for(let i=0;i<76;i++) { const z=18-i*4.1, side=i%2?1:-1; makeTree(side*(6+Math.random()*11),z,.75+Math.random()*.65); }
   for(let i=0;i<70;i++) {
     const x=(Math.random()-.5)*34,z=14-Math.random()*285;
     if(Math.abs(x)>4.8) { const rock=add(new THREE.DodecahedronGeometry(.22+Math.random()*.48,0),M.dirt,scene,x,.15,z); rock.rotation.set(Math.random(),Math.random(),Math.random()); world.rocks.push(rock); }
   }
-  const sky=add(new THREE.SphereGeometry(180,16,12),new THREE.MeshBasicMaterial({color:0x9eae91,side:THREE.BackSide}),scene,0,0,0); sky.renderOrder=-1;
+  const sky=add(new THREE.SphereGeometry(180,32,20),new THREE.MeshBasicMaterial({color:0x9eae91,side:THREE.BackSide}),scene,0,0,0); sky.renderOrder=-1;
+  // Distant layered forest silhouettes soften the horizon and add depth.
+  for(let i=0;i<46;i++) {
+    const x=(i-23)*7.5, z=-125-(i%5)*8, h=13+(i%7)*1.8;
+    const trunk=add(new THREE.CylinderGeometry(.22,.42,h*.48,7),M.bark,scene,x,h*.24,z);
+    const crown=add(new THREE.ConeGeometry(4.8,h*.68,8),i%3?M.leaf:M.leaf2,scene,x,h*.70,z);
+    crown.rotation.y=i*.61;
+  }
 }
 function initAudio() {
   if(audioContext) return;
@@ -213,13 +257,13 @@ function update(dt) {
   state.speed=THREE.MathUtils.clamp(state.speed+(acceleration-drag-braking)*dt,0,35);
   const steerStrength=.34+state.speed*.022;
   state.heading+=steer*steerStrength*dt;
-  state.lean=THREE.MathUtils.damp(state.lean,-steer*.32,5.5,dt);
+  state.lean=THREE.MathUtils.damp(state.lean,-steer*(.22+state.speed*.006),5.5,dt);
   state.distance+=state.speed*dt/1000;
   bike.rotation.y=state.heading; bike.rotation.z=state.lean;
   bike.position.x+=Math.sin(state.heading)*state.speed*dt*.52;
   bike.position.z-=Math.cos(state.heading)*state.speed*dt;
   bike.position.x=THREE.MathUtils.clamp(bike.position.x,-17,17);
-  const bump=Math.sin(state.distance*42)*.018+Math.sin(state.distance*13)*.025;
+  const bump=Math.sin(state.distance*42)*.018+Math.sin(state.distance*13)*.025+Math.sin(state.distance*4.2)*.035;
   state.suspension=THREE.MathUtils.damp(state.suspension,bump+(braking?-.035:0),10,dt);
   chassis.position.y=state.suspension;
   frontFork.position.y=state.suspension*.45;
@@ -233,7 +277,7 @@ function update(dt) {
   for(const rock of world.rocks) if(rock.position.z-bike.position.z>24) { rock.position.z-=300; rock.position.x=(Math.random()-.5)*34; if(Math.abs(rock.position.x)<4.8)rock.position.x+=Math.sign(rock.position.x||1)*6; }
   const desired=new THREE.Vector3(bike.position.x+Math.sin(state.heading)*1.6,3.55+state.speed*.014,bike.position.z+7.4);
   camera.position.lerp(desired,1-Math.exp(-3.2*dt));
-  camera.lookAt(bike.position.x,1.05,bike.position.z-3.8);
+  camera.lookAt(bike.position.x,1.18,bike.position.z-3.8);
   updateAudio();
 }
 function animate() {
